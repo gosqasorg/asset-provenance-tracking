@@ -41,7 +41,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             <div v-if="customized" class="text-iris" id="num-fields">
                 <div v-for="(item, index) in fieldSet">
                     <label>{{ item.id }}</label>
-                    <input v-model="item.customName" style="display:inline; border:0px; border-radius:4px; margin:3px" required: true></input>
+                    <input v-model="item.customName" style="display:inline; border:0px; border-radius:4px; margin:3px" required></input>
                     </div>
             </div>
 
@@ -166,7 +166,7 @@ export default {
             subscribeChecked: false,
             subscribeEmail: '',
             customized: false,
-            fieldSet: [{id: '', customName:''}],
+            fieldSet: [] as {id: string, customName: string}[], 
             deviceKey: '',
             onDev: config.public.baseUrl.includes('gosqasbe') || config.public.baseUrl.includes('local'),
             stashedGroup: JSON.parse(sessionStorage.getItem("gdt-redirect-record") || '{}')
@@ -264,6 +264,7 @@ export default {
                 this.pictures = null;
             }
         },
+
         displayFields() {
 
             // Remove child device names if user decrements number of children keys
@@ -274,18 +275,15 @@ export default {
                }
             }
 
-            // Remove default blank object from dictionary creation
-            this.fieldSet.pop()
-
             // Create label for customized grouped record titles
-            for (var i=0; i<(this.childrenKeys); i++) {
-                try{
-                    if (this.fieldSet[i].id == 'Device #'+ (i+1) +' Name: '){
-                        continue
-                    }
-                }catch(error){
-                    this.fieldSet.push({id:'Device #'+ (i+1) +' Name: ', customName:''});
-                }   
+            for (var i=0; i < (this.childrenKeys); i++) {
+                const field = this.fieldSet?.[i]
+                const expectedId = 'Device #'+ (i+1) +' Name: ';
+
+                // If field doesn't exist, add to set
+                if (field?.id !== expectedId){
+                    this.fieldSet.push({id:'Device #'+ (i+1) +' Name: ', customName:''})
+                }
             }
         },
 
@@ -305,7 +303,8 @@ export default {
                     const childKey =  await makeEncodedDeviceKey();
 
                     if (this.customized) {
-                        childName = this.fieldSet[i].customName;
+                        const field = this.fieldSet?.[i]
+                        childName = field?.customName || '';
                     } else {                      
                         childName = this.name + " #" + String(i + 1);
                     }
