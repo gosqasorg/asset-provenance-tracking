@@ -219,7 +219,6 @@ describe("Get/Remove First Queued Request", async() => {
   });
 });
 
-// TODO: review these tests and remove irrelevant ones!
 describe("Offline Worker Spotty Connection Tests", async() => {
   // Wait for the offline worker to start
   offlineQueueConsumerWorker();
@@ -256,44 +255,21 @@ describe("Offline Worker Spotty Connection Tests", async() => {
     expect(failedStash.length).toEqual(1);
   }, 20000);
 
-  // Test GET offline failures (post passes get offline)
-  it("Test GET Failure Offline", async() => {
+  //*TODO: In this case (unrelated record created between post and check) the record is moved to failed, allowing duplicates
+    // Could return the two most recent requests and check both, though it's a bandaid fix
+    // Could update postProvenance to return the entire provenance which can then be checked for record (need to be able to post timestamp, risks allowing API users to do the same though)
+    // Could update syncing to, if the record already exists, ignore and move to failed (need to be able to post timestamp, same risk as above)
+    // *Could have a new timestamp connected to the record ("offline_timestamp") that is only used for offline checks (more secure but still allows above issue, combine with return whole prov?)
+  // Test what happens if post response doesn't match the queued record
+  it("Test POST Returns Incorrect Hash", async() => {
     resetStashValues();
 
-    // Mock post requests to succeed and get requests to return undefined
+    // Mock post requests to succeed and return the wrong record
     mockFetch
-      .mockResolvedValueOnce({ok: true, status: 200})  // POST should succeed
-      .mockResolvedValue(undefined)  // GET should fail
-
-    // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
-      'GET Offline',
-      'Check for record loss on GET failure offline'
-    );
-    stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedData.get('provenanceRecord'));
-    await new Promise((r) => setTimeout(r, 5005));
-
-    // Confirm that the record was successfully "posted" (-3 to check before fetchUrl's three GET checks)
-    expect(mockFetch).toHaveNthResolvedWith(mockFetch.mock.calls.length - 3, {ok: true, status: 200});
-
-    // Confirm that the get request failed and the record was moved into the fulfilled stash
-    // Note: we move it to fulfilled because if we put it in failed and the user retries creation it will be created twice
-    // (since post succeeded initially, meaning there's a very high chance the record was made)
-    expect(mockFetch).toHaveLastResolvedWith(undefined);
-    const queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
-    const fulfilledStash = localStorage.getItem('gdt-stash-fulfilled')?.split(',') || [];
-    expect(queuedStash.length).toEqual(0);
-    expect(fulfilledStash.length).toEqual(1);
-  });
-
-  // Test GET online failures (post passes get 404)
-  it("Test GET Failure Online", async() => {
-    resetStashValues();
-
-    // Mock post requests to succeed and get requests to return 404
-    mockFetch
-      .mockResolvedValueOnce({ok: true, status: 200})  // POST should succeed
-      .mockResolvedValue({ok: false, status: 404})  // GET should fail
+      // POST should succeed and GET should fail
+      .mockResolvedValue(
+        {ok: true, status: 200, jsonBody: 'invalidHash'}
+      );
 
     // Put a record into the queue
     let [queuedKey, queuedData] = await createRequest(
@@ -302,12 +278,36 @@ describe("Offline Worker Spotty Connection Tests", async() => {
     );
     stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedData.get('provenanceRecord'));
     await new Promise((r) => setTimeout(r, 5005));
+    
+    // Confirm that the post request succeeded and the record was moved into the failed stash (since the posted record didn't match the stashed one)
+    expect(mockFetch).toHaveLastResolvedWith({ok: true, status: 200, jsonBody: 'invalidHash'});
+    const queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
+    const failedStash = JSON.parse(localStorage.getItem('gdt-stash-failed') || '[]');
+    expect(queuedStash.length).toEqual(0);
+    expect(failedStash.length).toEqual(1);
+  }, 20000);
 
-    // Confirm that the record was successfully "posted" (-3 to check before fetchUrl's three GET checks)
-    expect(mockFetch).toHaveNthResolvedWith(mockFetch.mock.calls.length - 3, {ok: true, status: 200});
+  // Test GET failure (post succeeds get fails)
+  it("Test GET Failure Online", async() => {
+    resetStashValues();
+
+    // Mock post requests to succeed and get requests to fail online
+    mockFetch
+      // POST should succeed and GET should fail
+      .mockResolvedValue(
+        {ok: false, status: 500, jsonBody: { error: `The record was posted but it's existence could not be verified` }}
+      );
+
+    // Put a record into the queue
+    let [queuedKey, queuedData] = await createRequest(
+      'GET Online',
+      'Check for record loss on GET failure online'
+    );
+    stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedData.get('provenanceRecord'));
+    await new Promise((r) => setTimeout(r, 5005));
     
     // Confirm that the get request failed and the record was moved into the failed stash
-    expect(mockFetch).toHaveLastResolvedWith({ok: false, status: 404});
+    expect(mockFetch).toHaveLastResolvedWith({ok: false, status: 500, jsonBody: { error: `The record was posted but it's existence could not be verified` }});
     const queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
     const failedStash = JSON.parse(localStorage.getItem('gdt-stash-failed') || '[]');
     expect(queuedStash.length).toEqual(0);

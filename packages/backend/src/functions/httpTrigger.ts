@@ -750,6 +750,14 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
     const response = await getProvenance(request, context);
     const provenance = response.jsonBody;
 
+    if (!provenance[0]) {
+        context.error('postProv: returning 500')
+        return {
+            status: 500,
+            jsonBody: { error: `The record was posted but it's existence could not be verified` }
+        }
+    }
+
     // Hash the most recent request and return it
     const arrayBuffer = Buffer.from(JSON.stringify(provenance[0].record));
     const hash = await sha256(arrayBuffer);
