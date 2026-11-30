@@ -427,7 +427,7 @@ app.timer('refreshUsageStats', {
     runOnStartup: true,
     handler: (myTimer, context) => { usageStatsCache.usageRefresh(context) },
 });
-*/
+
 
 /* ===============================================================
    ============= Section 2 of 2: API =============================
@@ -442,12 +442,12 @@ let theStatisticsUpdatedTimestamp
 
 
 export async function getBlobStatisticsHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    context.log('getStatistics: Called')
+    context.log('getBlobStatistics: Called')
 
-    context.log('getStatistics: attempting to get statistics')
+    context.log('getBlobStatistics: attempting to get statistics')
     let statsResponse = await usageStatsCache.getBlobStats(context)
 
-    context.log('getStatistics: got statistics')
+    context.log('getBlobStatistics: got statistics')
 
     return {
         jsonBody: statsResponse.data,
@@ -458,7 +458,7 @@ export async function getBlobStatisticsHandler(request: HttpRequest, context: In
 
 
 
-app.post("getBlobStatistics", {
+app.get("getBlobStatistics", {
     authLevel: 'anonymous',
     route: 'getBlobStatistics',
     handler: getBlobStatisticsHandler
