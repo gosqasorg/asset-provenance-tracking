@@ -6,9 +6,9 @@
       "isEnabled": true
     },
     "logLevel": {
-      "default": "Critical",
-      "Host.Aggregator": "Critical",
-      "Host.Results": "Critical",
+      "default": "Trace",
+      "Host.Aggregator": "Trace",
+      "Host.Results": "Trace",
       "Function": "Trace",
       "Host.Function.Console": "Trace"
     },

@@ -441,13 +441,13 @@ let theStatisticsUpdatedTimestamp
 
 
 
-export async function getBlobStatisticsHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    context.log('getBlobStatistics: Called')
+export async function getBlobCreationTimestampsHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('getBlobCreationTimestampsHandler: Called')
 
-    context.log('getBlobStatistics: attempting to get statistics')
-    let statsResponse = await usageStatsCache.getBlobStats(context)
+    context.log('getBlobCreationTimestampsHandler: attempting to get statistics')
+    let statsResponse = await usageStatsCache.getBlobCreationTimestamps(context)
 
-    context.log('getBlobStatistics: got statistics')
+    context.log('getBlobCreationTimestampsHandler: Success. Got timestamps. Returning.')
 
     return {
         jsonBody: statsResponse.data,
@@ -458,10 +458,10 @@ export async function getBlobStatisticsHandler(request: HttpRequest, context: In
 
 
 
-app.get("getBlobStatistics", {
+app.get("getBlobCreationTimestamps", {
     authLevel: 'anonymous',
-    route: 'getBlobStatistics',
-    handler: getBlobStatisticsHandler
+    route: 'getBlobCreationTimestamps',
+    handler: getBlobCreationTimestampsHandler
 })
 
 /*==============  Core Utility Functions (to remain in this file)  ============*/

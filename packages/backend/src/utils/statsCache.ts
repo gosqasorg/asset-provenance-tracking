@@ -66,8 +66,8 @@ class StatsCache {
     private queryStats = null;
     private browserStats = [];
     private failureStats = null;
-    private blobStatistics = null;
-    private blobStatisticsSetterIsRunning = false;
+    private blobCreationTimestamps = null;
+    private blobCreationTimestampsSetterIsRunning = false;
 
 
     // Getters
@@ -87,34 +87,41 @@ class StatsCache {
         return this.failureStats;
     }
 
-    async getBlobStats(context) {
-        context.log('StatsCache.getBlobStats: Called.')
+    async getBlobCreationTimestamps(context) {
+        context.log('StatsCache.getBlobCreationTimestamps: Called.')
 
-        if(this.blobStatistics) {
-            context.log(`StatsCache.getBlobStats: blobStatistics is populated! Returning successfully`)
+        if(this.blobCreationTimestamps) {
+            context.log(`StatsCache.getBlobCreationTimestamps: blobCreationTimestamps is populated! Returning successfully`)
             return {
-                data: this.blobStatistics,
+                data: this.blobCreationTimestamps,
                 status: 200,
                 message: 'Success'
             }
         }
 
-        context.log('StatsCache.getBlobStats: blobStatistics is null.')
-        context.log('StatsCache.getBlobStats: is setBlobStatistics running?')
-        context.log(`StatsCache.getBlobStats: ${this.blobStatisticsSetterIsRunning ? "Yes" : "No"}.`)
+        context.log('StatsCache.getBlobCreationTimestamps: blobCreationTimestamps is null.')
+        context.log('StatsCache.getBlobCreationTimestamps: is setblobCreationTimestamps running?')
+        context.log(`StatsCache.getBlobCreationTimestamps: ${this.blobCreationTimestampsSetterIsRunning ? "Yes" : "No"}.`)
 
-        if(!this.blobStatisticsSetterIsRunning) {
-            context.log(`StatsCache.getBlobStats: kicking off setBlobStatistics()`)
-            await this.setBlobStatistics(context)
-            context.log(`StatsCache.getBlobStats: Returned from setBlobStatistics()`)
+        if(!this.blobCreationTimestampsSetterIsRunning) {
+            context.log(`StatsCache.getBlobCreationTimestamps: kicking off setblobCreationTimestamps()`)
+            await this.setblobCreationTimestamps(context)
+            context.log(`StatsCache.getBlobCreationTimestamps: Returned from setblobCreationTimestamps()`)
         }
 
-        context.log(`StatsCache.getBlobStats: 202, loading`)
+
+        return {
+            status: 200,
+            data: this.blobCreationTimestamps
+        }
+/*
+        context.log(`StatsCache.getBlobCreationTimestamps: 202, loading, try again in 120sec.`)
         return {
             status: 202,
             message: "Loading",
-            "Retry-After": 120,
+            "Retry-After": 120
         }
+*/
     }
 
 
@@ -291,50 +298,49 @@ class StatsCache {
         context.log('Done')
 
         context.log('Refreshing blob statistics')
-        await this.setBlobStatistics(context)
+        await this.setblobCreationTimestamps(context)
         context.log('Done')
 
         context.log('Usage stats cache refreshed');
     }
 
     // Todo: see inside function
-    async setBlobStatistics(context) {
-        if(this.blobStatisticsSetterIsRunning) {
+    async setblobCreationTimestamps(context) {
+        if(this.blobCreationTimestampsSetterIsRunning) {
             return 
         }
-        this.blobStatisticsSetterIsRunning = true
+        this.blobCreationTimestampsSetterIsRunning = true
 
-        context.log('setBlobStatistics: Called')
+        context.log('setblobCreationTimestamps: Called')
 
-        if(this.blobStatistics) {// TODO: add timestamp check
-            context.log('setBlobStatistics: statistics already set! returning preexisting value')
-            context.log(this.blobStatistics)
-            context.log('setBlobStatistics: ^^^ preexisting stats value')
-            return this.blobStatistics
+        if(this.blobCreationTimestamps) {// TODO: add timestamp check
+            context.log('setblobCreationTimestamps: statistics already set! returning preexisting value')
+            context.log(this.blobCreationTimestamps)
+            context.log('setblobCreationTimestamps: ^^^ preexisting stats value')
+            return this.blobCreationTimestamps
         }
-        context.log('setBlobStatistics: statistics not set. Initializing...')
+        context.log('setblobCreationTimestamps: statistics not set. Initializing...')
 
         let i = 0
-        context.log(`setBlobStatistics: ${++i}`)
+        context.log(`setblobCreationTimestamps: ${++i}`)
 
-        context.log(`setBlobStatistics: does container exist?`)
+        context.log(`setblobCreationTimestamps: does container exist?`)
         let containerExists;
         try {
             containerExists = await containerClient.exists();
         } catch(error) {
-            context.error('setBlobStatistics: Encountered unexpected error! Details to follow:')
-            context.error('setBlobStatistics: Note: it may be incorrect env vars leading to an auth fail')
+            context.error('setblobCreationTimestamps: Encountered unexpected error! Details to follow:')
+            context.error('setblobCreationTimestamps: Note: it may be incorrect env vars leading to an auth fail')
             context.error(error)
             context.error(error.message)
             context.error(JSON.stringify(error))
             return undefined // Calling context needs undefined
         }
         if (!containerExists) { 
-            context.log(`setBlobStatistics: No. Exiting.`)
+            context.log(`setblobCreationTimestamps: No. Exiting.`)
             return undefined // Calling context needs undefined 
         }
 
-        // Not sure who these comments are from
         // Build up a JSON return value
         // NOTE: We seem to have to read the properties of the blob to get the
         // metadata.  There is a field called "metadata" on the blob itself
@@ -343,8 +349,7 @@ class StatsCache {
         // performance until we measure it to be a problem, but this is an "orang flag"--
         // some caution around this issue is warranted.
 
-        context.log(`setBlobStatistics: Aggregating blob metadata...`)
-        //for await (const blob of containerClient.listBlobsFlat()) {
+        context.log(`setblobCreationTimestamps: Aggregating blob metadata...`)
         let page
         let blob
         let pageNumber = 1
@@ -354,18 +359,22 @@ class StatsCache {
             promises.push(this.getDataForPageOfBlobs(page.segment.blobItems, pageNumber, pageSize, context))  // Deliberately not awaited to parallelize longrunning async calls
             context.log(`Processing initiated for blobs ${pageNumber * pageSize} - ${++pageNumber * pageSize}`)
         }
-        context.log('setBlobStatistics: Blob metadata aggregated.')
+        context.log('setblobCreationTimestamps: Blob metadata aggregated.')
 
-        context.log('Unpacking blob data')
+        context.log('setblobCreationTimestamps: Unpacking blob data')
         const records = [];
         for(const promise of promises) {
             records.push(...(await promise))
         }
-        context.log(`setBlobStatistics: ${JSON.stringify(records)}`)
-        context.log(`setBlobStatistics: got data for ${records.length} blobs`)
-        context.log('setBlobStatistics: Returning successfully.')
-        this.blobStatistics = records
-        this.blobStatisticsSetterIsRunning = false
+
+        // Set
+        this.blobCreationTimestamps = records
+        this.blobCreationTimestampsSetterIsRunning = false
+        context.log('setblobCreationTimestamps: Blob data unpacked and set')
+
+        //context.log(`setblobCreationTimestamps: ${JSON.stringify(records)}`)
+        context.log(`setblobCreationTimestamps: got data for ${records.length} blobs`)
+        context.log('setblobCreationTimestamps: Returning successfully.')
     }
 
     async getDataForPageOfBlobs(blobItems, pageNumber, pageSize, context) {
@@ -379,14 +388,15 @@ class StatsCache {
             context.log(JSON.stringify(props.metadata))
             context.log(JSON.stringify(props))
 
-            context.log(`setBlobStatistics: batch: ${pageNumber}. Item: ${++i + pageNumber * pageSize}, Type: ${blob.name.includes('ttachment') ? "Attachment" : "Record"}, Timestamp: ${metadata.gdttimestamp}`)
+            context.log(`getDataForPageOfBlobs: batch: ${pageNumber}. Item: ${++i + pageNumber * pageSize}, Type: ${blob.name.includes('ttachment') ? "Attachment" : "Record"}, Timestamp: ${metadata.gdttimestamp}`)
 
-            records.push(//{ 
-                //createdOn: 
-                props.createdOn,
-                //timestamp: metadata.gdttimestamp, 
-                //type: `${blob.name.includes('ttachment') ? "Attachment" : "Record"}`
-            //}
+            records.push(
+                //{ 
+                    //createdOn: props.createdOn,
+                    //timestamp: 
+                    Number.parseInt(metadata.gdttimestamp, 10)
+                    //type: `${blob.name.includes('ttachment') ? "Attachment" : "Record"}`
+                //}
             );
         }
 
