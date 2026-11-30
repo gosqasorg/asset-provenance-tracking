@@ -290,24 +290,6 @@ paths:
             console.log(response)
             const data = await response.json()
             console.dir(data)
-
-      # [
-      #   {
-      #     "record": {
-      #       "blobType": "deviceInitializer",
-      #       "deviceName": "Tourniquets #1",
-      #       "description": "Example record",
-      #       "tags": [],
-      #       "children_key": "",
-      #       "hasParent": false,
-      #       "isPublicKey": false
-      #     },
-      #     "attachments": [],
-      #     "deviceID": "6e06782b4c6332ff4a44821170640bf11afd36d694884bc1935bcb8ec5cd3ac9",
-      #     "timestamp": 1796005148844
-      #   }
-      # ]
-
       parameters:
         - name: deviceKey
           in: path
@@ -324,7 +306,38 @@ paths:
               schema:
                 type: array
                 items:
+                  title: Records
                   type: object
+                  properties:
+                    record:
+                      type: object 
+                      properties:
+                        blobType:
+                          type: string
+                        deviceName:
+                          type: string
+                        description:
+                          type: string
+                        tags:
+                          type: array
+                          items:
+                            type: string
+                        children_key:
+                          type: 
+                            - string 
+                            - array
+                          items: 
+                            type: string
+                        hasParent:
+                          type: boolean
+                        isPublicKey:
+                          type: boolean              
+                    attachments:
+                      type: array
+                    deviceID:
+                      type: string
+                    timestamp:
+                      type: integer
               examples:
                 RecordsFound:
                   summary: Provenance record found
@@ -332,8 +345,8 @@ paths:
                   value:
                     - record: { blobType: "deviceRecord", deviceName: "Tourniquets #1", description: "Example record", tags: [], children_key: "", hasParent: false, isPublicKey: false }
                       attachments: []
-                      deviceID: "6e06782b4c6332ff4a45821170640bf11afd36d694884bc1935bcb8ec5cd3ac9"
-                      timestamp: 1796005198842
+                      deviceID: "6e06782b4c6332ff4a44821170640bf11afd36d694884bc1935bcb8ec5cd3ac9"
+                      timestamp: 1796005148844
                 NoRecords:
                   summary: No record / container missing
                   description: Returned when the key is valid but the storage container does not exist yet.
