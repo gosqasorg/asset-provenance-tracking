@@ -20,8 +20,14 @@ their items while offline.
 
 <script setup lang="ts">
 import { detectOffline } from '~/composables/detectOffline.js';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs'
+
     const route = useRoute()
-    const offline = detectOffline();
+    let offline = false;
+    
+    if (offlineModeFeatureFlag) {
+        offline = detectOffline();
+    }
 </script>
 
 <template>

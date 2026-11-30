@@ -22,12 +22,16 @@ their items.
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
 import { detectOffline } from '~/composables/detectOffline.js';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs'
 
 const route = useRoute();
 const recordKey = route.params.deviceKey as string;
 const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}`;
 
-const offline = detectOffline();
+let offline = false;
+if (offlineModeFeatureFlag){
+	offline = detectOffline();
+}
 </script>
 
 <template>

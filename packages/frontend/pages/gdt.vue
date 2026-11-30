@@ -78,12 +78,17 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 import { EventBus } from '~/utils/event-bus';
 import NavButton from '~/components/Buttons/NavButton.vue';
 import { detectOffline } from '~/composables/detectOffline.js';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs'
 
 export default {
     components: { NavButton },
     setup() {
+        let offline = false;
+        if (offlineModeFeatureFlag){
+            offline = detectOffline();
+        }
         return { 
-            offline: detectOffline()
+            offline
         };
     },
     data() {
