@@ -75,14 +75,20 @@ function cleanValues(data) {
 }
 
 
-
-
-
-const by_day = binByInterval(data, day)
-let output
-output = `export default [${by_day}]`
-
 import { writeFile } from 'node:fs/promises'
-await writeFile('binned_by_day.js', output, 'utf8')
 
+function writeBinsByInterval(data, interval, interval_name) {
+    const by_interval = binByInterval(data, interval)
+    let output = `export default [${by_interval}]`
+    writeFile(`binned_by_${interval_name}.js`, output, 'utf8')
+}
+
+
+
+
+const by_day = writeBinsByInterval(data, day, 'day')
+const by_week = writeBinsByInterval(data, week, 'week')
+const by_month = writeBinsByInterval(data, month, 'month')
+const by_quarter = writeBinsByInterval(data, quarter, 'quarter')
+const by_year = writeBinsByInterval(data, year, 'year')
 
