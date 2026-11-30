@@ -87,8 +87,9 @@ class StatsCache {
         return this.failureStats;
     }
 
-    getBlobStats(context) {
+    async getBlobStats(context) {
         context.log('StatsCache.getBlobStats: Called.')
+
         if(this.blobStatistics) {
             context.log(`StatsCache.getBlobStats: blobStatistics is populated! Returning successfully`)
             return {
@@ -97,20 +98,22 @@ class StatsCache {
                 message: 'Success'
             }
         }
+
         context.log('StatsCache.getBlobStats: blobStatistics is null.')
         context.log('StatsCache.getBlobStats: is setBlobStatistics running?')
         context.log(`StatsCache.getBlobStats: ${this.blobStatisticsSetterIsRunning ? "Yes" : "No"}.`)
 
         if(!this.blobStatisticsSetterIsRunning) {
             context.log(`StatsCache.getBlobStats: kicking off setBlobStatistics()`)
-            this.setBlobStatistics()
+            await this.setBlobStatistics(context)
+            context.log(`StatsCache.getBlobStats: Returned from setBlobStatistics()`)
         }
 
-        context.log(`StatsCache.getBlobStats: 204 No Content`)
+        context.log(`StatsCache.getBlobStats: 202, loading`)
         return {
-            status: 204,
-            message: 'No Content',
-            jsonBody: "You happened to catch us during startup. Try back in a few minutes."
+            status: 202,
+            message: "Loading",
+            "Retry-After": 120,
         }
     }
 
@@ -378,26 +381,15 @@ class StatsCache {
 
             context.log(`setBlobStatistics: batch: ${pageNumber}. Item: ${++i + pageNumber * pageSize}, Type: ${blob.name.includes('ttachment') ? "Attachment" : "Record"}, Timestamp: ${metadata.gdttimestamp}`)
 
-            // Not sure who these comments are from
-            // now we want to build up an object that we can return as statistics
-            // that inlcudes the id and the timestamp, though really the timestamp
-            // is enough. We would like to distinguish the additon of a device
-            // from the addition of new provenance, I supoose.
-            //const id = findDeviceIdFromName(blob.name);
-
-            // Not sure who these comments are from
-            // We could do some sorting in this function, but that is more or less
-            // easily done by whomever is using this. So I think it better to just
-            // return the data in  a fairly raw form, as an array of {timestamp, id} tuples.
-            // Eventually, this function may have to only look back X days or X hours,
-            // but until it gets unwieldy we can return everything.
-            // I think the proper way to test this is to build a test program that
-            // puts 1000s of objects into the database and see where performance becomes a problem.
-            records.push({ 
-                timestamp: metadata.gdttimestamp, 
-                type: `${blob.name.includes('ttachment') ? "Attachment" : "Record"}`
-            });
+            records.push(//{ 
+                //createdOn: 
+                props.createdOn,
+                //timestamp: metadata.gdttimestamp, 
+                //type: `${blob.name.includes('ttachment') ? "Attachment" : "Record"}`
+            //}
+            );
         }
+
         return records
     }
 
@@ -410,6 +402,7 @@ app.timer('refreshUsageStats', {
     schedule: '0 0 * * * *',
     runOnStartup: true,
     handler: async (myTimer, context) => { 
+        context.log('refreshUsageStats')
         try {
             await new Promise(r => setTimeout(r, 15000));  // Lag so as not to collide with others on startup
             await usageStatsCache.usageRefresh(context) 
