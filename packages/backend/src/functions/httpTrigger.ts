@@ -16,7 +16,7 @@ import { sendEmail } from './sendEmail.js'
 import { VERSION_INFO } from '../version.js';
 import { usageStatsCache } from '../utils/statsCache.js';
 import { makeEncodedDeviceKey } from '../utils/keyFuncs.js';
-import { notifySubscribers, retrieveNotifEmails, subscribeToNotifications, unsubscribeFromNotifications, setupBlobClient, getExisitingEmails } from './emailNotificationUtils.js';
+import { notifySubscribers, retrieveNotifEmails, subscribeToNotifications, unsubscribeFromNotifications, getExistingEmails, setupBlobClient } from './emailNotificationUtils.js';
 
 // To deploy this project from the command line, you need:
 //  * Azure CLI : https://learn.microsoft.com/en-us/cli/azure/
@@ -494,9 +494,14 @@ async function endpointLivenessChecker(livenessTimer: any, context: InvocationCo
         }
         
         // Get the emailID to unsubscribe with
-        let [blobName, blobClient] = await setupBlobClient(containerClient, calculateDeviceID, keyToEmail);
-        const exists = await blobClient.exists();
-        let [emailSet, emailIDSet] = await getExisitingEmails(exists, blobClient);
+        let blobName: string;
+        let blobClient: BlockBlobClient;
+        try {
+            [blobName, blobClient] = await setupBlobClient(containerClient, keyToEmail);
+        } catch (error) {
+            throw new Error("setupBlobClient failed in endpointLivelinessChecker:", error);
+        }
+        let [emailSet, emailIDSet] = await getExistingEmails(blobClient);
 
         const emailIndex = Array.from(emailSet).indexOf(testEmail);
         let emailID = "";
@@ -788,28 +793,6 @@ async function addRecordWithTags(baseUrl, deviceKey, tags, description) {
       method: "POST",
       body: updateFormData,
     });
-}
-
-export async function validateJSON(json: any) {
-    // NOTE: Create Record only has blobType, description, childrenkeys, and tags
-    const Valid = z.object({
-        blobType: z.string().optional(),
-        children_key: z.union([z.string(), z.array(z.string())]),
-        children_name: z.array(z.string()).optional(),
-        description: z.string(),
-        deviceName: z.string().optional(),
-        hasParent: z.boolean().optional(),
-        isPublicKey: z.boolean().optional(),
-        tags: z.array(z.string()).optional(),
-    });
-
-    try {
-        Valid.parse(json);
-        return true;
-    } catch (e) {
-        console.log("Format of JSON provided was invalid.")
-        return false;
-    }
 }
 
 async function fetchWithRetry(context: InvocationContext, url: string, requestBody?: any, header?: HeadersInit) {
