@@ -89,7 +89,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             </div>
 
             <!-- Offline Banner -->
-            <Banner v-if="displayBanner" class="banner offline-banner" style="align-items: center; display: flex">
+            <Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner" style="align-items: center; display: flex">
                 <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px;color: #fe9c9e;">&#9888;
                 </div>
                 <div style="margin-left: 10px;"><strong>You're offline:</strong> You can continue to use the site as normal. To post your changes, reopen this window when you're online again. Don't clear your cookies or close your browser, or your changes will be lost.
@@ -97,7 +97,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             </Banner>
 
             <!-- Banner to Offline History Create Page -->
-            <Banner v-if="displayBanner" class="banner offline-banner" style="margin-top: 10px; align-items: center; display: flex">
+            <Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner-history-page-link" style="margin-top: 10px; align-items: center; display: flex">
 				<div class="danger-symbol" style="font-size: 27px; margin-left: -10px; color: #fe9c9e; justify-content: center;">&#9888;
 				</div>
 				<div style="margin-left: 10px;"><strong>You're offline:</strong> To add to existing provenance records while offline go to our <RouterLink to="/history/offline" class="banner-link">offline creation page</RouterLink>.
@@ -105,10 +105,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 			</Banner>
 
             <!-- Back Online Banner -->
-            <Banner v-if="onlineBannerToggle" class="banner online-banner" style="align-items: center; display: flex">
+            <Banner v-if="onlineBannerToggle" class="banner online-banner" id="online-banner" style="align-items: center; display: flex">
                 <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
                 <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon. 
-				<RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>.
+				<RouterLink to="/offline-edits" @click="onlineBannerCloseToggle" class="banner-link">View my offline edits</RouterLink>.
 				</div>
             </Banner>
 
@@ -133,16 +133,14 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  </template>
 
 <script lang="ts">
-import { postProvenance, postEmail, displayOnlineBanner, displayOfflineBanner, postNotificationEmail, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
+import { postProvenance, postEmail, postNotificationEmail, offlineModeFeatureFlag, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
 import { makeEncodedDeviceKey } from '~/utils/keyFuncs';
 import { validateFileSize } from '~/utils/fileSizeValidation';
-import { ref } from 'vue';
-import ButtonComponent from '../ButtonComponent.vue';
 import { isNavigationFailure } from 'vue-router';
-import type { RefSymbol } from '@vue/reactivity';
-import { LazyClientOnly } from '#components';
 import Banner from '../Banner.vue';
 import { useRuntimeConfig } from '#app';
+import { detectOffline } from '~/composables/detectOffline';
+import { closingXOnBanner } from '~/components/Forms/CreateDevice.vue';
 
 export default {
     data() {
@@ -172,6 +170,13 @@ export default {
             stashedGroup: JSON.parse(sessionStorage.getItem("gdt-redirect-record") || '{}')
         }
     },
+    // For reactive boolean from detectOffline function to work in this file
+    setup() {
+        const displayOfflineBannerBoolean = detectOffline();
+        return {
+            displayOfflineBannerBoolean,
+        }
+    },
     mounted() {
         // If we're creating a group from the stash fill in the stashed information
         let isGroup = sessionStorage.getItem("gdt-redirect-isGroup");
@@ -187,23 +192,22 @@ export default {
             this.description = this.stashedGroup["data"].description
         }
     },
+    watch: {
+    // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+    displayOfflineBannerBoolean(newVal, oldVal) {
+        if (oldVal === false && newVal === true) {
+        localStorage.setItem('xToggle', '')
+        }
+    }
+},
     computed: {
-        // Controls the visibility of offline banner based on global variable displayOfflineBanner
-        displayBanner() {
-            if (displayOfflineBanner === true) {
-                return true;
-            } else {
-                return false;
-            }
-        },
-        // Controls the visibility of online banner based on global variable displayOnlineBanner
+       // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable xToggle variable is an empty string
         onlineBannerToggle() {
-            if (displayOnlineBanner === true) {
+            if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && offlineModeFeatureFlag) {
                 return true;
-        } else {
+            } 
             return false;
         }
-        },
     },
     methods: {
         blockInvalidNumberChars(e: KeyboardEvent) {
@@ -211,6 +215,10 @@ export default {
             if (invalidKeys.includes(e.key)) {
                 e.preventDefault();
             }
+        },
+        // Activates toggle to display (X) on the online banner on the offline-edits page after user clicks on 'View my offline edits' to close the back online banners
+        onlineBannerCloseToggle() {
+            closingXOnBanner.value = true;
         },
         enforceLimit() {
             // To handle cases: empty user input or invalid input types such as the string 'abc' or '1+600'.
