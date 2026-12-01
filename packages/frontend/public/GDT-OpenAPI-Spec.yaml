@@ -297,7 +297,7 @@ paths:
           description: The device key of a record whose provenance history is to be retrieved.
           schema:
             type: string
-            example: "PcmdggZwFpqBidFQfWsUdb"
+            example: "K7bdog8uVf3c9zTGuBVQqL"
       responses:
         '200':
           description: Success
@@ -328,6 +328,8 @@ paths:
                             - array
                           items: 
                             type: string
+                        publicKey:
+                          type: string
                         hasParent:
                           type: boolean
                         isPublicKey:
@@ -343,7 +345,15 @@ paths:
                   summary: Provenance record found
                   description: Provenance records for the device, sorted from newest to oldest.
                   value:
-                    - record: { blobType: "deviceRecord", deviceName: "Tourniquets #1", description: "Example record", tags: [], children_key: "", hasParent: false, isPublicKey: false }
+                    - record: { blobType: "deviceInitializer", deviceName: "Tourniquets #1", description: "Example record", tags: [], children_key: "", hasParent: false, isPublicKey: false }
+                      attachments: []
+                      deviceID: "6e06782b4c6332ff4a44821170640bf11afd36d694884bc1935bcb8ec5cd3ac9"
+                      timestamp: 1796005148844
+                GroupFound:
+                  summary: Provenance group found
+                  description: Provenance records for the device, sorted from newest to oldest.
+                  value:
+                    - record: { blobType: "deviceInitializer", deviceName: "Tourniquets", description: "Example group", tags: [], publicKey: "9PnCET2H23BofBMcRRAgKG", children_key: ["V5p6CSuvTk76Qqq7fBTiUS", "Tec4CSGebQtg3hqM4LYpWi", "Pmv2Zj4DTPw7Cd4bBMgfA7"], childrenName: [ "Device #1", "Device #2", "Group Title"], hasParent: false, isPublicKey: false }
                       attachments: []
                       deviceID: "6e06782b4c6332ff4a44821170640bf11afd36d694884bc1935bcb8ec5cd3ac9"
                       timestamp: 1796005148844
