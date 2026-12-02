@@ -353,14 +353,13 @@ export async function upload(client: ContainerClient, deviceKey: Uint8Array, dat
         ? await encrypt(deviceKey as Uint8Array<ArrayBuffer>, new TextEncoder().encode(fileName), salt as Uint8Array<ArrayBuffer>)
         : { encryptedData: undefined };
 
-    // TODO: Leave offlineTimestamp as undefined if we did not sent one! (postProv, uploadProv, and upload)
     await client.uploadBlockBlob(blobName, encryptedData.buffer as NodeJS.BufferSource, encryptedData.length, {
         metadata: {
             gdtcontenttype: contentType,
             gdthash: dataHash,
             gdtsalt: toHex(salt as Uint8Array<ArrayBuffer>),
             gdttimestamp: `${timestamp}`,
-            gdtofflinetimestamp: offlineTimestamp ? `${offlineTimestamp}` : `${timestamp}`,
+            gdtofflinetimestamp: offlineTimestamp ? `${offlineTimestamp}` : undefined,
             gdtname: encryptedName ? toHex(encryptedName as Uint8Array<ArrayBuffer>) : ""
         },
         blobHTTPHeaders: {

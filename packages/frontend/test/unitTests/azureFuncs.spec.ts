@@ -6,7 +6,7 @@ import { confirmRequestFulfilled, stashOfflineRequest, removeOfflineRequest, get
 async function createRequest (
   name: string,
   description: string
-): Promise<[string, FormData]> {
+): Promise<[string, FormData, number]> {
   const key = await makeEncodedDeviceKey();
   const record = {
     blobType: 'deviceInitializer',
@@ -18,9 +18,10 @@ async function createRequest (
     isPublicKey: false
   };
 
+  const timestamp = new Date().getTime();
   const formData = new FormData();
   formData.append('provenanceRecord', JSON.stringify(record));
-  return [key, formData];
+  return [key, formData, timestamp];
 }
 
 function resetStashValues(): void {
@@ -35,18 +36,22 @@ function resetStashValues(): void {
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
-// TODO: Update these tests to match new confirmRequestFulfilled layout
-// describe("Offline Function Tests", () => {
+// TODO: Update these tests to match new confirmRequestFulfilled layout (Use createRequest instead, need to merge main to handle timestamp!)
+// describe("Test confirmRequestFulfilled", () => {
 //   it("Test to confirmRequestFulfilled for new record and record entry created offline", async () => {
 //     const mockRecord = [{record: {description: 'mockRecord'}}];
 //     mockFetch.mockResolvedValue({ok: true, status: 200,json: () => Promise.resolve(mockRecord)})
 
-//     const record = {description : 'mockRecord'}
-//     const resultEntryAddition = await confirmRequestFulfilled('123456789101112asdfghi', record)
-//     const resultNewRecord = await confirmRequestFulfilled('123456789101112asdfghi')
+//     let [recordKey, recordData, timestamp] = await createRequest(
+//       'Queued Record',
+//       'Test for queue stash'
+//     );
 
-//     expect(resultEntryAddition).toBe(true)
-//     expect(resultNewRecord).toBe(true)
+//     // const record = {description: 'mockRecord'}
+//     // const timestamp = 1796246790958
+//     const resultNewRecord = await confirmRequestFulfilled(recordKey, recordData, timestamp)
+
+//     expect(resultNewRecord).toBe(true);
 //   })
 // });
 
