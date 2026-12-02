@@ -13,8 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { validateKey, sha256, toHex } from "~/utils/keyFuncs";
-import { Buffer } from "buffer";
+import { validateKey } from "~/utils/keyFuncs";
 
 // Feature flag to turn ON/OFF Offline Mode features while in development (false == features disabled)
 // If we're not on prod turn offline features on
@@ -38,7 +37,7 @@ export async function getProvenance(deviceKey: string) {
 
         try {
             let response = await fetchUrl(fullUrl);
-            return await response.json() as { record: any, attachments?: string[], timestamp: number }[];
+            return await response.json();
         } catch (error) {
             throw error;
         }
@@ -93,7 +92,7 @@ export async function postProvenance(deviceKey: string, record: any, attachments
     const fullUrl = baseUrl + "/provenance/" + deviceKey;
     try {
         let response = await fetchUrl(fullUrl, formData);
-        return await response.json();
+        return await response.json() as { record: string, attachments?: string[] };
     } catch (error) {
         // If we're offline stash the record to create later
         if (offlineModeFeatureFlag && error && error.toString().includes("Could not connect")) {
@@ -271,6 +270,7 @@ export async function offlineQueueConsumerWorker() {
     const baseUrl = useRuntimeConfig().public.baseUrl;
     let deviceKey;
     let record;
+    let offlineTimestamp;
     let workerIsActive = localStorage.getItem('gdt-offline-worker-active') || 'false';
 
     if (workerIsActive == 'true') {
@@ -281,9 +281,48 @@ export async function offlineQueueConsumerWorker() {
     }
 
     while (workerIsActive == 'true') {
+        let response;
+        
         // If a new instance of the worker was opened close this one
         workerIsActive = localStorage.getItem('gdt-offline-worker-active') || 'false';
 
+        // *TODO: can we combine this with code below (only post in record is from queued, since rest is seemingly the same?)
+            // error handling is different, would need to make sure verification failures don't get added to the unverified stash multiple times
+        
+        // If there are requests in the unverified stash (posted but went offline before validation) then attempt to fulfill those first
+        try {
+            let unverifiedStash = localStorage.getItem("gdt-stash-unverified") || "[]";
+            let requestToValidate = JSON.parse(unverifiedStash)[0];
+
+            if (requestToValidate) {
+                // Attempt to get the request to confirm it posted successfully
+                deviceKey = requestToValidate["key"];
+                record = requestToValidate["data"];
+                offlineTimestamp = requestToValidate["timestamp"];
+                const requestExists = await confirmRequestFulfilled(deviceKey, record, offlineTimestamp);
+                
+                // If get returns a non-offline status (doesn't throw an error) then move the record to the corresponding stash
+                if (requestExists) {
+                    stashOfflineRequest(deviceKey, "gdt-stash-fulfilled");
+                } else {
+                    stashOfflineRequest(deviceKey, "gdt-stash-failed", record);
+                }
+                removeOfflineRequest(deviceKey, "gdt-stash-unverified");
+            }
+        } catch (error) {
+            // If get throws a non-offline error then move the record to failed, otherwise leave in unverified
+            if (error && error.toString().includes("Could not connect")) {
+                // If we're offline sleep for 5 seconds
+                await new Promise((r) => setTimeout(r, 5000));
+                continue;
+            } else {
+                // If we're online move the request to the failed stash
+                stashOfflineRequest(deviceKey, "gdt-stash-failed", record); // TODO: will want some safety on this (aka if record is undefined/format of record is bad, need to make sure it is still removed)
+                removeOfflineRequest(deviceKey, "gdt-stash-unverified"); // TODO: removes by key so we lose duplicates, nothing else uses so either update to remove specific OR MAKE get/remove first for unverified stash
+            }
+        }
+
+        // If there are queued requests to post grab the first one, otherwise sleep for 5 seconds
         try {
             let queuedRequest = getFirstQueueItem();
             if (!queuedRequest) {
@@ -294,33 +333,30 @@ export async function offlineQueueConsumerWorker() {
             // Attempt to post the queued request
             deviceKey = queuedRequest["key"];
             record = queuedRequest["data"];
+            offlineTimestamp = queuedRequest["timestamp"];
             const fullUrl = baseUrl + "/provenance/" + deviceKey;
             const formData = new FormData();
             formData.append("provenanceRecord", JSON.stringify(record));
-            const response = await fetchUrl(fullUrl, formData);
-            const responseHex = await response.json();
-
-            // Attempt to hash the record we sent and compare it to the returned hash
-            const arrayBuffer = Buffer.from(JSON.stringify(record));
-            const hash = await sha256(arrayBuffer);
-            const hex = toHex(hash);
-
-            // NOTE: new edge case (very uncommon) where a record is created between record creation/check, causing check to fail (since it looks only at the most recent)
-                // Fix in future could be using the stashed timestamp when posting, that way we can look at the entire provenance and have a unique field to check
-                    // If we use this fix then we'll want to remove hash so we can see if the whole provenance contains our record without hashing all of them (not sha256)
+            formData.append("offlineTimestamp", offlineTimestamp || "");
+            response = await fetchUrl(fullUrl, formData);
             
-            // Confirm that the record posted by postProvenance is the same as the record from the stash
-            if (responseHex != hex) {
-                throw new Error("Posted record does not match queued record");
+            // Attempt to get the request to confirm it posted successfully
+            const requestExists = await confirmRequestFulfilled(deviceKey, record, offlineTimestamp);
+            if (requestExists) {
+                stashOfflineRequest(deviceKey, "gdt-stash-fulfilled");
+            } else {
+                stashOfflineRequest(deviceKey, "gdt-stash-failed", record);
             }
-
-            stashOfflineRequest(deviceKey, "gdt-stash-fulfilled");
             removeFirstQueueItem();
 
         } catch (error) {
-            if (error && error.toString().includes("Could not connect")) {
+            if (!response && error && error.toString().includes("Could not connect")) {
                 // If we're offline and post did not succeed leave the request in the queue
                 await new Promise((r) => setTimeout(r, 5000));
+            } else if (response && error && error.toString().includes("Could not connect")) {
+                // If we're offline and post did succeed, move queued record to unverified stash to validate later
+                stashOfflineRequest(deviceKey, "gdt-stash-unverified", record);
+                removeFirstQueueItem();
             } else {
                 // If we're online and experienced a failure move the request to failed
                 stashOfflineRequest(deviceKey, "gdt-stash-failed", record);
@@ -330,6 +366,7 @@ export async function offlineQueueConsumerWorker() {
     }
 }
 
+// TODO: confirm offline is stashing a timestamp, note down from where, and if not add timestamp to here
 export function stashOfflineRequest(currentKey: string, stashName: string, request?: any) {
     // Function to stash an offline request (works for queued, failed, and fulfilled stashes)
     try {
@@ -449,24 +486,25 @@ export function removeFirstQueueItem() {
     }
 }
 
-export async function confirmRequestFulfilled(recordKey: string, record?: any): Promise<boolean> {
+// TODO: see below issue, if we go with this update this func to require record and thoroughly check for existence (then close issue if this is entirely handled)
+// https://github.com/gosqasorg/asset-provenance-tracking/issues/1294
+export async function confirmRequestFulfilled(recordKey: string, record: any, timestamp: number): Promise<boolean> {
     try {
-        let response = await getProvenance(recordKey)
+        let provenance = await getProvenance(recordKey);
 
-        // For history entry addition in existing record
-        if (response[0] && response[0].record.description === record?.description) {
-            return true
-        } 
-        // For checking newly created record
-        else if (response && record === undefined) {
-            return true
+        // TODO: Notate well, same as in httpTrigger (in case something goes wrong, needs to be clear)
+        // Check the entire provenance to confirm the new record exists
+        for (let provRecord of provenance) {
+            if (JSON.stringify(provRecord.record) == JSON.stringify(record) && provRecord.offlineTimestamp == timestamp) {
+                return true;
+            }
         }
 
-    } catch(error) {
-        throw error
-    }
+        return false;
 
-    return false
+    } catch(error) {
+        throw error;
+    }
 }
 
 export async function postNotificationEmail(email:string, recordKey: string) {

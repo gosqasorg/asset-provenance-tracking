@@ -334,7 +334,7 @@ app.timer('livenessChecker', {
 
 /*==============  Core Utility Functions (to remain in this file)  ============*/
 
-export async function upload(client: ContainerClient, deviceKey: Uint8Array, data: NodeJS.BufferSource, type: 'attach' | 'prov', contentType: string, timestamp: number, fileName: string | undefined): Promise<string> {
+export async function upload(client: ContainerClient, deviceKey: Uint8Array, data: NodeJS.BufferSource, type: 'attach' | 'prov', contentType: string, timestamp: number, fileName: string | undefined, offlineTimestamp?: number): Promise<string> {
     const dataHash = toHex(await sha256(data));
     const deviceID = await calculateDeviceID(deviceKey as Uint8Array<ArrayBuffer>);
     const { salt, encryptedData } = await encrypt(deviceKey as Uint8Array<ArrayBuffer>, data);
@@ -353,12 +353,14 @@ export async function upload(client: ContainerClient, deviceKey: Uint8Array, dat
         ? await encrypt(deviceKey as Uint8Array<ArrayBuffer>, new TextEncoder().encode(fileName), salt as Uint8Array<ArrayBuffer>)
         : { encryptedData: undefined };
 
+    // TODO: Leave offlineTimestamp as undefined if we did not sent one! (postProv, uploadProv, and upload)
     await client.uploadBlockBlob(blobName, encryptedData.buffer as NodeJS.BufferSource, encryptedData.length, {
         metadata: {
             gdtcontenttype: contentType,
             gdthash: dataHash,
             gdtsalt: toHex(salt as Uint8Array<ArrayBuffer>),
             gdttimestamp: `${timestamp}`,
+            gdtofflinetimestamp: offlineTimestamp ? `${offlineTimestamp}` : `${timestamp}`,
             gdtname: encryptedName ? toHex(encryptedName as Uint8Array<ArrayBuffer>) : ""
         },
         blobHTTPHeaders: {
@@ -368,7 +370,7 @@ export async function upload(client: ContainerClient, deviceKey: Uint8Array, dat
     return blobID;
 }
 
-async function uploadProvenance(containerClient: ContainerClient, deviceKey: Uint8Array, timestamp: number, record: any, attachments: NamedBlob[]): Promise<{ record: string; attachments: NamedBlob[]; oversizedAttachments: string[] | undefined}> {
+async function uploadProvenance(containerClient: ContainerClient, deviceKey: Uint8Array, timestamp: number, record: any, attachments: NamedBlob[], offlineTimestamp?: number): Promise<{ record: string; attachments: NamedBlob[]; oversizedAttachments: string[] | undefined}> {
 
     const attachmentIDs = new Array<string>();
     const oversizedAttachments = new Array<string>();
@@ -429,7 +431,7 @@ async function uploadProvenance(containerClient: ContainerClient, deviceKey: Uin
     const provRecord = { record, attachments: attachmentIDs };
 
     const data = new TextEncoder().encode(JSON.stringify(provRecord));
-    const recordID = await upload(containerClient, deviceKey, data, "prov", "application/json", timestamp, undefined);
+    const recordID = await upload(containerClient, deviceKey, data, "prov", "application/json", timestamp, undefined, offlineTimestamp);
     return { record: recordID, attachments, oversizedAttachments: undefined};
 }
 
@@ -593,14 +595,16 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
         await upgradeProvenance(containerClient, deviceKey);
     }
 
-    const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number }>();
+    const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number, offlineTimestamp: number }>();
     for await (const blob of containerClient.listBlobsFlat({ prefix: `prov/${deviceID}` })) {
         const blobClient = containerClient.getBlockBlobClient(blob.name);
+        const props = await blobClient.getProperties();
+        const offlineTimestamp = parseInt(props.metadata?.["gdtofflinetimestamp"]);
         const { data, timestamp } = await decryptBlob(blobClient, deviceKey);
         const json = new TextDecoder().decode(data);
         const parsed_json = JSON.parse(json);
         const provRecord = parsed_json as ProvenanceRecord;
-        records.push({ ...provRecord, deviceID, timestamp });
+        records.push({ ...provRecord, deviceID, timestamp, offlineTimestamp });
     }
     records.sort((a, b) => b.timestamp - a.timestamp)
     return { jsonBody: records };
@@ -705,9 +709,12 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
 
     // -- Handle Attachments -- // 
 
-    // TODO (ALT OPTION): have timestamp be either an optional field from request or the current time, then return the whole provenance to compare?
     // https://stackoverflow.com/questions/9756120/how-do-i-get-a-utc-timestamp-in-javascript#comment73511758_9756120
     const timestamp = new Date().getTime();
+    // TODO: Notate offlineTimestamp, want to document well in case of future issues (immediately after table of contents in design doc as well as the README)
+    const offlineTimestamp = formData.get("offlineTimestamp") !== ""
+        ? Number(formData.get("offlineTimestamp"))
+        : undefined;
     const attachments = new Array<NamedBlob>();
     for (const attach of formData.values()) {
         if (typeof attach === 'string') continue;
@@ -733,7 +740,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
         }
     }
 
-    const body = await uploadProvenance(containerClient, deviceKey, timestamp, record, attachments);
+    const body = await uploadProvenance(containerClient, deviceKey, timestamp, record, attachments, offlineTimestamp);
     if (body.oversizedAttachments) {
         context.error('postProv: returning 400')
         return {
@@ -746,25 +753,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
         }
     }
 
-    // Make get request to confirm the record was created
-    const response = await getProvenance(request, context);
-    const provenance = response.jsonBody;
-
-    if (!provenance[0]) {
-        context.error('postProv: returning 500')
-        return {
-            status: 500,
-            jsonBody: { error: `The record was posted but it's existence could not be verified` }
-        }
-    }
-
-    // Hash the most recent request and return it
-    const arrayBuffer = Buffer.from(JSON.stringify(provenance[0].record));
-    const hash = await sha256(arrayBuffer);
-    const hex = toHex(hash);
-  
-    // Return the hash of the most recent request
-    return { jsonBody: hex ?? { converted: true }};
+    return { jsonBody: body ?? { converted: true }};
 }
 
 export function validateRecordJSON(json: any) {
