@@ -242,9 +242,12 @@ export default {
 
             try {
                 // Create a new deviceKey if we didn't get one from a stashed record
+                // Can be imported
                 if (!validateKey(this.deviceKey)) {
                     this.deviceKey = await makeEncodedDeviceKey();
                 }
+
+                // createRecordDeviceInitializer could be a useful function. Especially given it's how the frontend does things. 
                 const record = {
                     blobType: 'deviceInitializer',
                     deviceName: this.name,
@@ -254,8 +257,11 @@ export default {
                     hasParent: this.hasParent,
                     isPublicKey: this.isPublicKey,
                 }
+
+                // Already imported
                 const response = await postProvenance(this.deviceKey, record, this.pictures || []);
 
+                // Possibly related to the now-removed email signup checkboxes?
                 if (response && this.isChecked && this.textInput) {
                     await postEmail(this.textInput);
                 }
