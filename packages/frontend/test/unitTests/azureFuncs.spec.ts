@@ -5,26 +5,7 @@ import { getAttachment, getProvenanceOffline, confirmRequestFulfilled, stashOffl
 import OfflineEdits from '~/pages/offline-edits.vue';
 import Index from '~/pages/index.vue';
 import CreateDevice from '~/components/Forms/CreateDevice.vue';
-
-async function createRequest (
-  name: string,
-  description: string
-): Promise<[string, FormData]> {
-  const key = await makeEncodedDeviceKey();
-  const record = {
-    blobType: 'deviceInitializer',
-    deviceName: name,
-    description: description,
-    tags: [],
-    children_key: '',
-    hasParent: false,
-    isPublicKey: false
-  };
-
-  const formData = new FormData();
-  formData.append('provenanceRecord', JSON.stringify(record));
-  return [key, formData];
-}
+import { createRequest } from '~/components/Forms/createDeviceUtils.ts'
 
 async function createGroupRequest (
   name: string,
