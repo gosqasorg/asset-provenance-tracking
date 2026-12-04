@@ -1,8 +1,8 @@
 import { HttpResponseInit, InvocationContext } from "@azure/functions";
 import { BlockBlobClient, ContainerClient } from "@azure/storage-blob";
 import { encode as base58encode } from '@urlpack/base58';
-import { calculateDeviceID } from "./httpTriggerUtils";
-import * as httpTrigger from './httpTrigger';
+import { calculateDeviceID } from "./httpTriggerUtils.js";
+import * as httpTrigger from './httpTrigger.js';
 import * as z from 'zod'
 
 const { sendEmail } = await import('./sendEmail.js'); //  This prevents the top-level code in sendEmail.ts from running at startup.

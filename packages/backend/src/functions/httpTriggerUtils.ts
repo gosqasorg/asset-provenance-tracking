@@ -11,7 +11,15 @@ export async function calculateDeviceID(key: string | Uint8Array<ArrayBuffer>, c
     // if key is a string, convert it to a buffer
     key = typeof key === 'string' ? decodeKey(key, context) : key;
     context.log('calculateDeviceID: key decoded')
-    const hash = await sha256(key, context);
+    let hash
+    try {
+        hash = await sha256(key, context);
+    } catch(error) {
+        context.log(error)
+        context.error(error)
+        throw error
+    }
+    
     return toHex(hash);
 }
 
@@ -48,7 +56,10 @@ export function decodeKey(key: string, context): Uint8Array<ArrayBuffer> {
 export async function sha256(data: NodeJS.BufferSource, context) {
     context.log('sha256: Called.')
     const buffer = await crypto.subtle.digest("SHA-256", data);
-    return new Uint8Array(buffer);
+    context.log(`sha256 buffer: ${buffer} data: ${data}`)
+    let result = new Uint8Array(buffer);
+    context.log(`sha256 result: ${result}`)
+    return result
 }
 
 export function toHex(data: Uint8Array<ArrayBuffer>): string {
