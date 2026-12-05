@@ -14,6 +14,7 @@ vi.mock('~/services/azureFuncs', async (importOriginal) => {
     const actual = await importOriginal<typeof import('~/services/azureFuncs')>();
     return {
         ...actual,
+        offlineModeFeatureFlag: true,
         getProvenance: vi.fn(() => Promise.resolve([{record:{"blobType":"deviceInitializer","deviceName":"sdfsa","description":"dfsadf","tags":[],"children_key":"","hasParent":false,"isPublicKey":false},"attachments":[],"deviceID":"fdb7f0f492cc2ab9cd43f5cb9738cdd34dd88f6e538060023847fb9d7168dd4b","timestamp":1795644353836}]))
     }
 })
@@ -57,11 +58,45 @@ describe("Offline and Online Banners Tests", () => {
     it("Display Offline Banners", async() => {
 
         // Mount components and pages
-        const createDeviceWrapper = mount(CreateDevice)
-        const createContainerWrapper = mount(CreateContainer)
-        const offlineWrapper = mount(Offline)
-        const offlineEditsWrapper = mount(OfflineEdits)
-        const createRecordWrapper = mount(CreateRecord)
+        const createDeviceWrapper = mount(CreateDevice, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
+        const createContainerWrapper = mount(CreateContainer, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
+        const offlineWrapper = mount(Offline, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
+        const offlineEditsWrapper = mount(OfflineEdits, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
+        const createRecordWrapper = mount(CreateRecord, {
+            props: {
+                recordKey: "mockKey",
+                deviceRecord: {
+                    blobType: 'deviceRecord',
+                    description: "Mock Description",
+                    tags: [],
+                    children_key: '',
+                }
+            },
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
 
         // Simulate offline
         vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -82,7 +117,7 @@ describe("Offline and Online Banners Tests", () => {
                 plugins: [ router ],
                 stubs: ['router-link', 'router-view'],
             }
-        });  
+        });
 
         await flushPromises();
 
@@ -121,8 +156,7 @@ describe("Offline and Online Banners Tests", () => {
         expect(offlineWrapper.find('#offline-banner').exists()).toBe(true)
         // history/offline: Online banner should not be present
         expect(offlineWrapper.find('#online-banner').exists()).toBe(false)
-
-    }),
+    });
 
     it("Display Online Banners", async() => {
 
@@ -131,11 +165,45 @@ describe("Offline and Online Banners Tests", () => {
         window.dispatchEvent(new Event('online'))
 
         // Mount components and pages
-        const createContainerWrapper = mount(CreateContainer)
-        const offlineWrapper = mount(Offline)
-        const offlineEditsWrapper = mount(OfflineEdits)
-        const createRecordWrapper = mount(CreateRecord)
-        const createDeviceWrapper = mount(CreateDevice)
+        const createContainerWrapper = mount(CreateContainer, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
+        const offlineWrapper = mount(Offline, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
+        const offlineEditsWrapper = mount(OfflineEdits, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
+        const createRecordWrapper = mount(CreateRecord, {
+            props: {
+                recordKey: "mockKey",
+                deviceRecord: {
+                    blobType: 'deviceRecord',
+                    description: "Mock Description",
+                    tags: [],
+                    children_key: '',
+                }
+            },
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
+        const createDeviceWrapper = mount(CreateDevice, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
         const deviceKeyWrapper = mount(DeviceKey, {
             data() {
                 return {
@@ -197,7 +265,7 @@ describe("Offline and Online Banners Tests", () => {
         expect(offlineEditsWrapper.find('#online-banner').exists()).toBe(true);
         // Offline-edits: Offline banner should not be visisble
         expect(offlineEditsWrapper.find('#offline-banner').exists()).toBe(false);
-    }),
+    });
 
     it("Click on 'View my offline edits' Link and Confirm Online Banner on Offline-Edits Page With Closing \"X\" Present", async() => {
 
@@ -205,7 +273,12 @@ describe("Offline and Online Banners Tests", () => {
         expect(navigator.onLine).toBe(true);
 
         // Mount createDevice component
-        const createDeviceWrapper = mount(CreateDevice)
+        const createDeviceWrapper = mount(CreateDevice, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
 
         // Check that 'View my offline edits' link on online banner exists
         expect(createDeviceWrapper.find('.banner-link').exists()).toBe(true);
@@ -213,7 +286,12 @@ describe("Offline and Online Banners Tests", () => {
         // Click on offline-edits link on online banner
         await createDeviceWrapper.find('.banner-link').trigger('click');
         
-        const offlineEditsWrapper = (mount(OfflineEdits))
+        const offlineEditsWrapper = (mount(OfflineEdits, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        }))
         await nextTick()
 
         // Check that online banner on offline-edits page exists
@@ -221,18 +299,28 @@ describe("Offline and Online Banners Tests", () => {
 
         // Check the closing 'X' on the online banner exists after clicking on link from online banner in Create Device Page
         expect(offlineEditsWrapper.find('#closeOnlineBanner').exists()).toBe(true);
-    }),
+    });
 
     it("Click on Closing \"X\" to Close Online Banners Then Simulate Offline And Back Online", async() => {
 
         // Mount createDevice component
-        let createDeviceWrapper = mount(CreateDevice)
+        let createDeviceWrapper = mount(CreateDevice, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
         
         // Click on offline-edits link on online banner
         await createDeviceWrapper.find('.banner-link').trigger('click');
 
         // Mount offline-edits page
-        let offlineEditsWrapper = mount(OfflineEdits)
+        let offlineEditsWrapper = mount(OfflineEdits, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
 
         // Check that online banner on offline-edits page exists
         expect(offlineEditsWrapper.find('#online-banner').exists()).toBe(true);
@@ -267,26 +355,56 @@ describe("Offline and Online Banners Tests", () => {
 
         // Click on 'Dismiss online banner' button
         await offlineEditsWrapper.find('#dismiss-online-banner-for-sure').trigger('click');
-        await flushPromises();
-        await nextTick();
-        await nextTick();
-        await nextTick();
 
         // offline-edits offline banner toggle variable should change to false
         expect(offlineEditsWrapper.vm.dismissOnlineBannerPopUp).toBe(false);
 
-        // // localStorage variable to keep online banners off when 'X' is clicked should be set to 'ON'
+        // localStorage variable to keep online banners off when 'X' is clicked should be set to 'ON'
         expect(localStorage.getItem('xToggle')).toBe('ON');
 
         // Unmount and remount offline-edits page to render newly updated variables
         offlineEditsWrapper.unmount();
-        offlineEditsWrapper = mount(OfflineEdits);
+        offlineEditsWrapper = mount(OfflineEdits, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        });
 
         // Mount other pages to check for online banner presence
-        createDeviceWrapper = mount(CreateDevice)
-        let createContainerWrapper = mount(CreateContainer);
-        let createRecordWrapper = mount(CreateRecord);
-        let offlineWrapper = mount(Offline);
+        createDeviceWrapper = mount(CreateDevice, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        })
+        let createContainerWrapper = mount(CreateContainer, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        });
+        let createRecordWrapper = mount(CreateRecord, {
+            props: {
+                recordKey: "mockKey",
+                deviceRecord: {
+                    blobType: 'deviceRecord',
+                    description: "Mock Description",
+                    tags: [],
+                    children_key: '',
+                }
+            },
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        });
+        let offlineWrapper = mount(Offline, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        });
         let deviceKeyWrapper = mount(DeviceKey, {
             data() {
                 return {
@@ -375,12 +493,45 @@ describe("Offline and Online Banners Tests", () => {
         await nextTick();
         await flushPromises();
 
-        //createDeviceWrapper.unmount();
-        let createDeviceWrapper2 = mount(CreateDevice);
-        let offlineEditsWrapper2 = mount(OfflineEdits);
-        let createContainerWrapper2 = mount(CreateContainer);
-        let createRecordWrapper2 = mount(CreateRecord);
-        let offlineWrapper2 = mount(Offline);
+        let createDeviceWrapper2 = mount(CreateDevice, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        });
+        let offlineEditsWrapper2 = mount(OfflineEdits, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        });
+        let createContainerWrapper2 = mount(CreateContainer, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        });
+        let createRecordWrapper2 = mount(CreateRecord, {
+            props: {
+                recordKey: "mockKey",
+                deviceRecord: {
+                    blobType: 'deviceRecord',
+                    description: "Mock Description",
+                    tags: [],
+                    children_key: '',
+                }
+            },
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        });
+        let offlineWrapper2 = mount(Offline, {
+            global: {
+                plugins: [ router ],
+                stubs: ['router-link', 'router-view'],
+            }
+        });
 
         await flushPromises();
         await nextTick();
