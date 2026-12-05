@@ -10,6 +10,9 @@ localStorage is a way for us to store data that persists between pages/instances
 - **queue stash (gdt-stash-queued):** stores records to create once back online (FIFO, we added new records to the end of the stash and remove from the beginning)
   - queue stash layout: [{“key”: key, “data”: record, "timestamp": time-stashed}, ...]
  
+- **unverified stash (gdt-stash-unverified):** stores records that were posted but went offline before being verified. Records remain in this stash until the user goes back online so they can be verified in the confirmRequestFulfilled function (FIFO, we added new records to the end of the stash and remove from the beginning)
+  - unverified stash layout: [{“key”: key, “data”: record, "timestamp": time-stashed}, ...]
+
 - **failed stash (gdt-stash-failed):** stores records that failed to create from the queue
   - failed stash layout: [{“key”: key, “data”: record, "timestamp": time-stashed}, ...]
 
@@ -30,11 +33,16 @@ sessionStorage is similar to localStorage, however unlike localStorage, sessionS
 
 Offline mode has a couple of functions that allow it to work:
 - **offlineQueueConsumerWorker:** Our worker function, constantly running in the background to try and create records from the queue
-- **stashOfflineRequest/removeOfflineRequest:** add/remove requests from stash (works for all 3 stashes)
-- **getFirstQueueItem/removeFirstQueueItem:** add/remove _first_ request from stash (works for all 3 stashes)
-- **confirmRequestFulfilled:** calls getProvenance on new item to confirm it exists
+- **stashOfflineRequest/removeOfflineRequest:** add/remove requests from stash (works for all 4 stashes)
+- **getFirstQueueItem/removeFirstQueueItem:** add/remove _first_ request from stash (works for all 4 stashes)
+- **confirmRequestFulfilled:** calls getProvenance on a key and confirms the new record/entry exists by checking the entire provenance for the queued record/entry.
 - **displayInSnackbar:** display success snackbar to the frontend
 - **getProvenanceOffline:** gets stashed provenance records and compiles them for the history page's offline mode to display
+
+## Variables for Offline Mode
+
+Offline mode adds a few new variables that allow it to work:
+- **offlineTimestamp:** A number variable attached to all records, which tracks when a record was put into the queue. If a record was created online then this value is simply null. offlineTimestamp is used in confirmRequestFulfilled to tell apart identical records/entries so we can confirm that a record/entry was really created and is not just a duplicate. This variable is used in the backend's httpTrigger.ts file.
 
 ## Our Diagrams
 
