@@ -493,14 +493,13 @@ export async function upload(client: ContainerClient, deviceKey: Uint8Array, dat
         : { encryptedData: undefined };
 
     try {
-        // TODO: Can we just set gdtofflinetimestamp to just offlineTimestamp (either number or undefined)?
         await client.uploadBlockBlob(blobName, encryptedData.buffer as NodeJS.BufferSource, encryptedData.length, {
             metadata: {
                 gdtcontenttype: contentType,
                 gdthash: dataHash,
                 gdtsalt: toHex(salt as Uint8Array<ArrayBuffer>),
                 gdttimestamp: `${timestamp}`,
-                gdtofflinetimestamp: offlineTimestamp ? `${offlineTimestamp}` : undefined,
+                gdtofflinetimestamp: `${offlineTimestamp}`,
                 gdtname: encryptedName ? toHex(encryptedName as Uint8Array<ArrayBuffer>) : ""
             },
             blobHTTPHeaders: {
@@ -1001,7 +1000,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
 
         // https://stackoverflow.com/questions/9756120/how-do-i-get-a-utc-timestamp-in-javascript#comment73511758_9756120
         const timestamp = new Date().getTime();
-        // TODO: Notate offlineTimestamp, want to document well in case of future issues (immediately after table of contents in design doc as well as the README)
+        // A timestamp to track when a request was added to the offline queue (or undefined if created online)
         const offlineTimestamp = formData.get("offlineTimestamp") !== ""
             ? Number(formData.get("offlineTimestamp"))
             : undefined;
