@@ -1,6 +1,12 @@
 import { ref, onMounted, onUnmounted } from 'vue';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs'
 
 export function detectOffline() {
+    // Feature flag to turn on/off offline banners
+    if (!offlineModeFeatureFlag) {
+        return
+    }
+
     const baseUrl = useRuntimeConfig().public.baseUrl;
     const offline = ref(false);
     let runLoop = true;
@@ -34,10 +40,11 @@ export function detectOffline() {
         // Loop fetch requests as long as the navigator reports online to confirm we're still actually online
         // (we use this to make sure we don't get a false positive between connection changes)
         while (runLoop) {
-            await new Promise((r) => setTimeout(r, 30000));
+            await new Promise((r) => setTimeout(r, 1000));
 
             if (navigator.onLine) {
                 confirmOnlineOnce();
+                stopConfirmOnlineLoop(); 
             }
         }
     }

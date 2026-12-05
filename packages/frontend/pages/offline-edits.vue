@@ -20,6 +20,31 @@ while offline.
 
 <template>
 <div class="container-md" id="offline-edits-container">
+
+    <!-- Offline Banner -->
+    <Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner" style="align-items: center; display: flex">
+        <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px;color: #fe9c9e;">&#9888;
+        </div>
+        <div style="margin-left: 10px;"><strong>You're offline:</strong> You can continue to use the site as normal. To post your changes, reopen this window when you're online again. Don't clear your cookies or close your browser, or your changes will be lost.
+        </div> 
+    </Banner>
+
+    <!-- Back Online Banner -->
+    <Banner v-if="onlineBannerToggle" v-show="switchOnlineBannerOff" class="banner online-banner" id="online-banner" style="align-items: center; display: flex; position: relative">
+        <button v-if="closeOnlineBannerXToggle" @click="dismissOnlineBannerPopUp=true" id="closeOnlineBanner">X</button>
+        <img src="../assets/images/online-check-icon.svg" style="margin-left: -6px;">
+        <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon.</div>
+    </Banner>
+
+    <!----------------Dismiss Online Banner Popup-------------------->
+    <div class="popup" id="dismiss-online-banner-popup" v-if="dismissOnlineBannerPopUp">
+        <div class="popup-inner">
+            <h3 style="font-weight: bold">You're dismissing the online banner</h3>
+            <button class="popup-buttons" id="dismiss-online-banner-go-back" style="float: left;" @click="dismissOnlineBannerPopUp=false">Go back</button>
+            <button class="btn confirm-dismiss" id="dismiss-online-banner-for-sure" style="float: right" @click="saveOnlineBannerOffState(); dismissOnlineBannerPopUp=false; switchOnlineBannerOff = !switchOnlineBannerOff">Dismiss online banner</button>
+        </div>
+    </div>
+
     <h1>Your Offline Edits</h1>
     <div class="row">
         <div>
@@ -29,7 +54,7 @@ while offline.
 
     <button class="btn dismiss all" style="width: 19%; margin-right: 15px" @click="dismissAllEditsPopUp=true">Dismiss all edits</button>
     <button class="btn dismiss published" style="width: 28%; margin-right: 15px" @click="dismissPublishedEditsPopUp=true">Dismiss published edits</button>
-    <button class="btn dismiss download csv" style="width: 28%; white-space: nowrap" @click="downloadEntriesCSV">Download entries as CSV</button>
+    <button class="btn dismiss download csv" style="width: 28%; white-space: nowrap" @click="downloadEntriesCSV; saveOnlineBannerOffState(); switchOnlineBannerOff = !switchOnlineBannerOff">Download entries as CSV</button>
 
     <!----------------Dismiss All Edits Popup-------------------->
     <div class="popup" id="dismiss-all-edits-popup" v-if="dismissAllEditsPopUp">
@@ -91,7 +116,10 @@ while offline.
 </template>
 
 <script lang="ts">
-import { postProvenance, stashOfflineRequest, removeOfflineRequest } from "~/services/azureFuncs"
+import { postProvenance, stashOfflineRequest, removeOfflineRequest, offlineModeFeatureFlag } from "~/services/azureFuncs"
+import Banner from '~/components/Banner.vue';
+import { closingXOnBanner } from '~/components/Forms/CreateDevice.vue';
+import { detectOffline } from '~/composables/detectOffline';
 
 export default {
 data() {
@@ -100,12 +128,23 @@ data() {
         dismissAllEditsPopUp: false,
         dismissPublishedEditsPopUp: false,
         dismissSingleEditPopUp: false,
+        dismissOnlineBannerPopUp: false,
         queuedKeys: [] as string[],
         fulfilledKeys: [] as string[],
         failedKeys: [] as string[],
+        switchOnlineBannerOff: true
 	}
 },
-
+// For reactive state booleans to work in this file
+setup() {
+    const displayOfflineBannerBoolean = detectOffline();
+    const closeOnlineBannerXToggle = closingXOnBanner;
+    
+    return {
+        displayOfflineBannerBoolean,
+        closeOnlineBannerXToggle,
+    }
+},
 async mounted() {
     try {
         this.getKeysFromStash("gdt-stash-failed");
@@ -119,7 +158,23 @@ async mounted() {
         });
     }
 },
-
+watch: {
+    // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+    displayOfflineBannerBoolean(newVal, oldVal) {
+        if (oldVal === false && newVal === true) {
+        localStorage.setItem('xToggle', '')
+        }
+    },
+},
+computed: {
+    // Controls the visibility of online banner based on global variable: online banner only turns on if queued/fulfilled/failed aren't emtpy and online and xToggle variable is empty string
+    onlineBannerToggle() {
+        if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && offlineModeFeatureFlag) {
+            return true;
+        } 
+        return false;
+    },
+},
 methods: {
     getKeysFromStash(stashName: string) {
         let stashedRequests = localStorage.getItem(stashName) || '[]';
@@ -166,6 +221,10 @@ methods: {
             this.dismissOneKeyIndex = -1;
             this.dismissSingleEditPopUp = false;
         }
+    },
+    // Sets persistent state to leave online banners off until user goes back offline then online again, else online banners will reappear upon refresh
+    saveOnlineBannerOffState() {
+        localStorage.setItem('xToggle', 'ON');
     },
     async retrySyncing(key: string, index: number) {
         try {
