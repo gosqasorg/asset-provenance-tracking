@@ -34,7 +34,7 @@ sessionStorage is similar to localStorage, however unlike localStorage, sessionS
 Offline mode has a couple of functions that allow it to work:
 - **offlineQueueConsumerWorker:** Our worker function, constantly running in the background to try and create records from the queue
 - **stashOfflineRequest/removeOfflineRequest:** add/remove requests from stash (works for all 4 stashes)
-- **getFirstQueueItem/removeFirstQueueItem:** add/remove _first_ request from stash (works for all 4 stashes)
+- **getFirstStashItem/removeFirstStashItem:** add/remove _first_ request from stash (works for all 4 stashes)
 - **confirmRequestFulfilled:** calls getProvenance on a key and confirms the new record/entry exists by checking the entire provenance for the queued record/entry.
 - **displayInSnackbar:** display success snackbar to the frontend
 - **getProvenanceOffline:** gets stashed provenance records and compiles them for the history page's offline mode to display

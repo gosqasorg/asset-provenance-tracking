@@ -317,7 +317,7 @@ export async function offlineQueueConsumerWorker() {
         // *TODO: can we combine this with code below (only post in record is from queued, since rest is seemingly the same?)
             // error handling is different, would need to make sure verification failures don't get added to the unverified stash multiple times
         
-        // If there are requests in the unverified stash (posted but went offline before validation) then attempt to fulfill those first
+        // If there are requests in the unverified stash (posted but went offline before validation) then grab the first one and attempt to verify it
         try {
             let unverifiedStash = localStorage.getItem("gdt-stash-unverified") || "[]";
             let requestToValidate = JSON.parse(unverifiedStash)[0];
@@ -335,7 +335,7 @@ export async function offlineQueueConsumerWorker() {
                 } else {
                     stashOfflineRequest(deviceKey, "gdt-stash-failed", record);
                 }
-                removeOfflineRequest(deviceKey, "gdt-stash-unverified");
+                removeFirstStashItem("gdt-stash-unverified");
             }
         } catch (error) {
             // If get throws a non-offline error then move the record to failed, otherwise leave in unverified
@@ -345,14 +345,14 @@ export async function offlineQueueConsumerWorker() {
                 continue;
             } else {
                 // If we're online move the request to the failed stash
-                stashOfflineRequest(deviceKey, "gdt-stash-failed", record); // TODO: will want some safety on this (aka if record is undefined/format of record is bad, need to make sure it is still removed)
-                removeOfflineRequest(deviceKey, "gdt-stash-unverified"); // TODO: removes by key so we lose duplicates, nothing else uses so either update to remove specific OR MAKE get/remove first for unverified stash
+                stashOfflineRequest(deviceKey, "gdt-stash-failed", record);
+                removeFirstStashItem("gdt-stash-unverified");
             }
         }
 
         // If there are queued requests to post grab the first one, otherwise sleep for 5 seconds
         try {
-            let queuedRequest = getFirstQueueItem();
+            let queuedRequest = getFirstStashItem("gdt-stash-queued");
             if (!queuedRequest) {
                 await new Promise((r) => setTimeout(r, 5000));
                 continue;
@@ -375,7 +375,7 @@ export async function offlineQueueConsumerWorker() {
             } else {
                 stashOfflineRequest(deviceKey, "gdt-stash-failed", record);
             }
-            removeFirstQueueItem();
+            removeFirstStashItem("gdt-stash-queued");
 
         } catch (error) {
             if (!response && error && error.toString().includes("Could not connect")) {
@@ -384,18 +384,18 @@ export async function offlineQueueConsumerWorker() {
             } else if (response && error && error.toString().includes("Could not connect")) {
                 // If we're offline and post did succeed, move queued record to unverified stash to validate later
                 stashOfflineRequest(deviceKey, "gdt-stash-unverified", record);
-                removeFirstQueueItem();
+                removeFirstStashItem("gdt-stash-queued");
             } else {
                 // If we're online and experienced a failure move the request to failed
                 stashOfflineRequest(deviceKey, "gdt-stash-failed", record);
-                removeFirstQueueItem();
+                removeFirstStashItem("gdt-stash-queued");
             }
         }
     }
 }
 
 export function stashOfflineRequest(currentKey: string, stashName: string, record: object) {
-    // Function to stash an offline request (works for queued, failed, and fulfilled stashes)
+    // Function to stash an offline request (works for queued, unverified, fulfilled, and failed stashes)
     try {
         let requests = [];
         let stash = localStorage.getItem(stashName) || "[]";
@@ -429,7 +429,7 @@ export function stashOfflineRequest(currentKey: string, stashName: string, recor
 }
 
 export function removeOfflineRequest(currentRequest: any, stashName: string) {
-    // Function to remove an offline request from the stash (works for queued, failed, and fulfilled stashes)
+    // Function to remove an offline request from the stash (works for queued, unverified, fulfilled, and failed stashes)
     try {
         let requests = [];
         let stash = localStorage.getItem(stashName) || "[]";
@@ -462,23 +462,23 @@ export function removeOfflineRequest(currentRequest: any, stashName: string) {
     }
 }
 
-export function getFirstQueueItem() {
+export function getFirstStashItem(stashName: string) {
     // Get the first request from the stash and return it
     try {
-        let stash = localStorage.getItem("gdt-stash-queued") || "[]";
+        let stash = localStorage.getItem(stashName) || "[]";
         let existingRequests = JSON.parse(stash);
         return existingRequests[0];
 
     } catch (error) {
-        console.log("Failed to Return First Queue Item: " + error);
+        console.log(`Failed to Return First Item from the Stash:`, error);
         throw error;
     }
 }
 
-export function removeFirstQueueItem() {
+export function removeFirstStashItem(stashName: string) {
     // Get the first request from the stash and remove it
     try {
-        let stash = localStorage.getItem("gdt-stash-queued") || "[]";
+        let stash = localStorage.getItem(stashName) || "[]";
         let existingRequests = JSON.parse(stash);
         
         const index = existingRequests.indexOf(existingRequests[0]);
@@ -486,22 +486,23 @@ export function removeFirstQueueItem() {
             existingRequests.splice(index, 1);
         }
 
-        localStorage.setItem("gdt-stash-queued", JSON.stringify(existingRequests))
+        localStorage.setItem(stashName, JSON.stringify(existingRequests))
 
     } catch (error) {
-        console.log("Failed to Remove First Queue Item: " + error);
+        console.log(`Failed to Remove First Item from the Stash`, error);
         throw error;
     }
 }
 
-// TODO: see below issue, if we go with this update this func to require record and thoroughly check for existence (then close issue if this is entirely handled)
-// https://github.com/gosqasorg/asset-provenance-tracking/issues/1294
 export async function confirmRequestFulfilled(recordKey: string, record: any, timestamp: number): Promise<boolean> {
     try {
-        let provenance = await getProvenance(recordKey);
+        // Get the request from the backend (calling fetch rather than getProv to avoid getProv returning stashed records)
+        const baseUrl = useRuntimeConfig().public.baseUrl;
+        const fullUrl = baseUrl + "/provenance/" + recordKey;
+        let response = await fetchUrl(fullUrl);
+        let provenance = await response.json();
 
-        // TODO: Notate well, same as in httpTrigger (in case something goes wrong, needs to be clear)
-        // Check the entire provenance to confirm the new record exists
+        // Compare the stashed record to every record in the provenance to confirm it was successfully created
         for (let provRecord of provenance) {
             if (JSON.stringify(provRecord.record) == JSON.stringify(record) && provRecord.offlineTimestamp == timestamp) {
                 return true;
