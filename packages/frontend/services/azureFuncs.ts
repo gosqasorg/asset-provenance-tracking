@@ -314,22 +314,20 @@ export async function offlineQueueConsumerWorker() {
         // If a new instance of the worker was opened close this one
         workerIsActive = localStorage.getItem('gdt-offline-worker-active') || 'false';
 
-        // *TODO: can we combine this with code below (only post in record is from queued, since rest is seemingly the same?)
-            // error handling is different, would need to make sure verification failures don't get added to the unverified stash multiple times
-        
-        // If there are requests in the unverified stash (posted but went offline before validation) then grab the first one and attempt to verify it
+        // 1. If there are requests in the unverified stash (record was posted but went offline before validation) grab the first one and attempt to verify it
         try {
             let unverifiedStash = localStorage.getItem("gdt-stash-unverified") || "[]";
             let requestToValidate = JSON.parse(unverifiedStash)[0];
 
             if (requestToValidate) {
-                // Attempt to get the request to confirm it posted successfully
+                // Attempt to get the unverified request to confirm it posted successfully
                 deviceKey = requestToValidate["key"];
                 record = requestToValidate["data"];
                 offlineTimestamp = requestToValidate["timestamp"];
                 const requestExists = await confirmRequestFulfilled(deviceKey, record, offlineTimestamp);
                 
-                // If get returns a non-offline status (doesn't throw an error) then move the record to the corresponding stash
+                // If confirmRequestFulfilled returns false then the record was not found in our backend
+                // and should be moved to the failed stash
                 if (requestExists) {
                     stashOfflineRequest(deviceKey, "gdt-stash-fulfilled", record);
                 } else {
@@ -338,9 +336,8 @@ export async function offlineQueueConsumerWorker() {
                 removeFirstStashItem("gdt-stash-unverified");
             }
         } catch (error) {
-            // If get throws a non-offline error then move the record to failed, otherwise leave in unverified
             if (error && error.toString().includes("Could not connect")) {
-                // If we're offline sleep for 5 seconds
+                // If we're offline leave the request in the unverified stash and sleep for 5 seconds
                 await new Promise((r) => setTimeout(r, 5000));
                 continue;
             } else {
@@ -350,7 +347,7 @@ export async function offlineQueueConsumerWorker() {
             }
         }
 
-        // If there are queued requests to post grab the first one, otherwise sleep for 5 seconds
+        // 2. If there are requests in the queued stash grab the first one and attempt to post it, otherwise sleep for 5 seconds
         try {
             let queuedRequest = getFirstStashItem("gdt-stash-queued");
             if (!queuedRequest) {
@@ -379,14 +376,14 @@ export async function offlineQueueConsumerWorker() {
 
         } catch (error) {
             if (!response && error && error.toString().includes("Could not connect")) {
-                // If we're offline and post did not succeed leave the request in the queue
+                // If we're offline and post did not succeed, leave the request in the queue
                 await new Promise((r) => setTimeout(r, 5000));
             } else if (response && error && error.toString().includes("Could not connect")) {
                 // If we're offline and post did succeed, move queued record to unverified stash to validate later
                 stashOfflineRequest(deviceKey, "gdt-stash-unverified", record);
                 removeFirstStashItem("gdt-stash-queued");
             } else {
-                // If we're online and experienced a failure move the request to failed
+                // If we're online, move the request to failed
                 stashOfflineRequest(deviceKey, "gdt-stash-failed", record);
                 removeFirstStashItem("gdt-stash-queued");
             }
