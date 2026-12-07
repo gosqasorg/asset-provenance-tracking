@@ -1,4 +1,4 @@
-import { offlineQueueConsumerWorker, offlineModeFeatureFlag, updateOfflineFeatureFlag } from "~/services/azureFuncs" // TODO: this line breaks with runtimeConfig!
+import { offlineQueueConsumerWorker, offlineModeFeatureFlag, updateOfflineFeatureFlag } from "~/services/azureFuncs";
 
 export default defineNuxtPlugin((nuxtApp) => {
     // If we're not on production, enable offline features
