@@ -252,6 +252,38 @@ paths:
       summary: Propagate a recall to all descendant devices
       description: Recalls a group record and its child records.
       operationId: recall
+      x-scalar-examples:
+        - lang: javascript
+          label: GDT-Example-Fetch
+          source: |
+            // 1. Create a group to recall (a key can only be recalled once)
+            const payload = {
+              deviceName: "Case of Tourniquets",
+              description: "Example group",
+              tags: [],
+              number_of_children: 2
+            };
+            let formData = new FormData();
+            formData.append("provenanceRecord", JSON.stringify(payload));
+            let response = await fetch(`https://gdtprodbackend.azurewebsites.net/api/createGroup`, {
+              method: "POST",
+              body: formData,
+            });
+            const data = await response.json()
+            const groupKey = data.groupUrl.split('/').pop();
+
+            // 2. Call the recall function to send recalled record to all the children and grandchildren
+            // (the new record entry reads "Recalled"; the description is sent to email subscribers)
+            const updateFormData = new FormData();
+            updateFormData.append("provenanceRecord", JSON.stringify({ description: "Recall: defective batch, do not use", tags: [] }))
+            const recallResponse = await fetch(`https://gdtprodbackend.azurewebsites.net/api/recall/${groupKey}`, {
+              method: "POST",
+              body: updateFormData,
+            });
+
+            console.log('recall status:', recallResponse.status, 'url:', recallResponse.url);
+            console.log('recall body:', await recallResponse.clone().text());
+            console.dir(data.groupUrl)
       parameters:
         - name: deviceKey
           in: path
