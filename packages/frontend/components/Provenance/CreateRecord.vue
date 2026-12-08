@@ -59,7 +59,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                     Send to all Children
             </h4>
 
-            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecor">
+            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecord">
                 <input type="checkbox" class="form-check-input" id="recall-all" v-model="recallAll"/>
                     Recall all children
             </h4>
