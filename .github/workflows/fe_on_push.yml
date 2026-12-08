@@ -45,6 +45,7 @@ jobs:
         run: |
           [ -d node_modules ] && rm -r node_modules
           rm package-lock.json 
+          npm -version
           npm install
           npx nuxi build --preset=azure
         env:
