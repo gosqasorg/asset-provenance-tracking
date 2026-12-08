@@ -1451,7 +1451,21 @@ export async function postEmail(request: HttpRequest, context: InvocationContext
             headers: { "Content-Type": "text/plain" }
         }
     } catch(error) {
-        context.error('postEmail: Failed to add feedback volunteer contact info', error.message)
+        // If the email is already subscribed to volunteer emails then return success, otherwise throw the error code
+        if (error && error.details && error.details.odataError && error.details.odataError.code?.includes("EntityAlreadyExists")) {
+            context.log("The email is already subscribed to user feedback")
+            return {
+                status: 200,
+                body: "Already Created",
+                headers: { "Content-Type": "text/plain" }
+            }
+        }
+
+        return {
+            status: error.statusCode || 500,
+            body: "Failed to Create",
+            headers: { "Content-Type": "text/plain" }
+        }
     }
 }
 
