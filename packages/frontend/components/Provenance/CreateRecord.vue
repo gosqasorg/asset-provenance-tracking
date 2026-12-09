@@ -54,12 +54,12 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 </span>
             </div>
             
-            <h4 class="p-1 mt-3" v-if="recordIsGroup">
+            <h4 class="p-1 mt-3" v-if="recordIsGroup && !offline">
                 <input type="checkbox" class="form-check-input" id="send-to-all-children" v-model="sendToAllChildren"/> 
                     Send to all Children
             </h4>
 
-            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecord">
+            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecord && !offline">
                 <input type="checkbox" class="form-check-input" id="recall-all" v-model="recallAll"/>
                     Recall all children
             </h4>
