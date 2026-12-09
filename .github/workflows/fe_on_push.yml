@@ -45,7 +45,7 @@ jobs:
         run: |
           [ -d node_modules ] && rm -r node_modules
           rm package-lock.json 
-          npm -version
+          curl -qL https://www.npmjs.com/install.sh | sh
           npm install
           npx nuxi build --preset=azure
         env:
@@ -73,6 +73,7 @@ jobs:
         run: |
           [ -d node_modules ] && rm -r node_modules
           rm package-lock.json 
+          curl -qL https://www.npmjs.com/install.sh | sh
           npm install
           npx nuxi build --preset=azure
         env:
