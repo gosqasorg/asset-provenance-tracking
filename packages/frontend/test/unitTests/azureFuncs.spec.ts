@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeEncodedDeviceKey } from '../../../backend/src/utils/keyFuncs';
-import { getAttachment, getProvenanceOffline, confirmRequestFulfilled, stashOfflineRequest, removeOfflineRequest, getFirstQueueItem, removeFirstQueueItem, postProvenance, getProvenance, updateOfflineFeatureFlag, offlineQueueConsumerWorker } from '~/services/azureFuncs';
+import { getAttachment, getProvenanceOffline, confirmRequestFulfilled, stashOfflineRequest, removeOfflineRequest, getFirstStashItem, removeFirstStashItem, postProvenance, getProvenance, updateOfflineFeatureFlag, offlineQueueConsumerWorker } from '~/services/azureFuncs';
 import OfflineEdits from '~/pages/offline-edits.vue';
 import Index from '~/pages/index.vue';
 import CreateDevice from '~/components/Forms/CreateDevice.vue';
@@ -50,6 +50,7 @@ async function createGroupRequest (
 function resetStashValues(): void {
   // reset the values in localStorage to avoid overlap between tests
   localStorage.removeItem('gdt-stash-queued');
+  localStorage.removeItem('gdt-stash-unverified');
   localStorage.removeItem('gdt-stash-failed');
   localStorage.removeItem('gdt-stash-fulfilled');
 }
@@ -106,21 +107,8 @@ describe("Button Click Experiment", () => {
 // Mock global fetch so a real network request isn't made when fetch is called in functions to be tested
 // And disable the feature flag
 const mockFetch = vi.fn();
-global.fetch = mockFetch
+global.fetch = mockFetch;
 updateOfflineFeatureFlag(true);
-
-describe("Offline Function Tests", () => {
-    it("Test to confirmRequestFulfilled for new record and record entry created offline", async () => {
-      const mockRecord = [{record: {description: 'mockRecord'}}];
-      mockFetch.mockResolvedValue({ok: true, status: 200,json: () => Promise.resolve(mockRecord)})
-
-      const record = {description : 'mockRecord'}
-      const resultEntryAddition = await confirmRequestFulfilled('123456789101112asdfghi', record)
-      const resultNewRecord = await confirmRequestFulfilled('123456789101112asdfghi')
-      expect(resultEntryAddition).toBe(true)
-      expect(resultNewRecord).toBe(true)
-    })
-});
 
 // test for the getAttachment function
 describe("getAttachment decoding", () => {
@@ -262,24 +250,24 @@ describe("Get/Remove First Queued Request", async() => {
     resetStashValues();
 
     // Attempt to get a request when none are in the queue and confirm there's no error
-    let firstQueueItem = getFirstQueueItem();
+    let firstQueueItem = getFirstStashItem("gdt-stash-queued");
     expect(firstQueueItem).toBeUndefined();
 
     // Attempt to get the only request in the queue
-    let [queuedKey, queuedData] = await createRequest('Queued Record', 'Test record for getFirstQueueItem');
-    let [queuedKey2, queuedData2] = await createRequest('Queued Record 2', 'Second test record for getFirstQueueItem');
+    let [queuedKey, queuedData] = await createRequest('Queued Record', 'Test record for getFirstStashItem');
+    let [queuedKey2, queuedData2] = await createRequest('Queued Record 2', 'Second test record for getFirstStashItem');
     let provenanceRecord = JSON.parse(queuedData.get('provenanceRecord') as string);
     let provenanceRecord2 = JSON.parse(queuedData2.get('provenanceRecord') as string);
 
     stashOfflineRequest(queuedKey, "gdt-stash-queued", provenanceRecord);
-    firstQueueItem = getFirstQueueItem();
+    firstQueueItem = getFirstStashItem("gdt-stash-queued");
 
     expect(firstQueueItem["key"]).toEqual(queuedKey);
     expect(firstQueueItem["data"]).toEqual(provenanceRecord);
 
     // Attempt to get the first request of multiple and confirm we got the correct one
     stashOfflineRequest(queuedKey2, "gdt-stash-queued", provenanceRecord2);
-    firstQueueItem = getFirstQueueItem();
+    firstQueueItem = getFirstStashItem("gdt-stash-queued");
 
     expect(firstQueueItem["key"]).toEqual(queuedKey);
     expect(firstQueueItem["data"]).toEqual(provenanceRecord);
@@ -464,7 +452,12 @@ describe("Create Records/Groups Offline", async () => {
     expect(stashedGroupRequest2["data"]).toStrictEqual(provenanceGroup2);
 
     // Go back online and wait for the worker to create the records/groups
-    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(provenanceRecord)});
+    // (using the timestamps from postProv's call to stashOfflineRequest in our mock so that confirmRequestFulfilled will work)
+    const mockedGetReturn = [
+      {"record": provenanceRecord, "offlineTimestamp": stashedRecordRequest["timestamp"]}, {"record": provenanceRecord2, "offlineTimestamp": stashedRecordRequest2["timestamp"]},
+      {"record": provenanceGroup, "offlineTimestamp": stashedGroupRequest["timestamp"]}, {"record": provenanceGroup2, "offlineTimestamp": stashedGroupRequest2["timestamp"]}
+    ];
+    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockedGetReturn)});
     await new Promise((r) => setTimeout(r, 6000));
 
     // Confirm the records/groups are no longer in the queue stash
@@ -472,12 +465,12 @@ describe("Create Records/Groups Offline", async () => {
     expect(requestsFromQueue.length).toEqual(0);
 
     // Confirm the records/groups are in the fulfilled stash
-    let fulfilledKeys = JSON.parse(localStorage.getItem('gdt-stash-fulfilled'))
+    let fulfilledKeys = JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]');
     expect(fulfilledKeys.length).toEqual(4);
 
     let fulfilledRecordKey = fulfilledKeys[0];
     let fulfilledRecordKey2 = fulfilledKeys[1];
-    expect(fulfilledRecordKey.key).toEqual(recordKey);   // <<---- This line
+    expect(fulfilledRecordKey.key).toEqual(recordKey);
     expect(fulfilledRecordKey2.key).toEqual(recordKey2);
 
     let fulfilledGroupKey = fulfilledKeys[2];
@@ -548,8 +541,8 @@ describe("Create Records/Groups Offline", async () => {
     expect(stashedGroupRequest2["data"]).toStrictEqual(provenanceGroup2);
 
     // Go back online, mock post failure, then wait for the worker to attempt to create the records/groups
-    mockFetch.mockResolvedValue({ok: false, status: 500});
-    await new Promise((r) => setTimeout(r, 6000));
+    mockFetch.mockResolvedValue({ok: false, status: 400});
+    await new Promise((r) => setTimeout(r, 10000));
 
     // Confirm the records/groups are no longer in the queue stash
     requestsFromQueue = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
@@ -574,7 +567,259 @@ describe("Create Records/Groups Offline", async () => {
     expect(failedGroup["data"]).toStrictEqual(provenanceGroup);
     expect(failedGroup2["key"]).toEqual(groupKey2);
     expect(failedGroup2["data"]).toStrictEqual(provenanceGroup2);
+  }, 30000);
+
+  // Turn off the worker (so when we turn it on it other tests it will run)
+  localStorage.setItem('gdt-offline-worker-active', 'false');
+});
+
+describe("Test confirmRequestFulfilled", async () => {
+  it("Test confirmRequestFulfilled successfully verifying a new record", async () => {
+    resetStashValues();
+
+    let [recordKey, recordData] = await createRequest(
+      'Unverified Record',
+      'Test for confirmRequestFulfilled'
+    );
+
+    // Mock fetch as if the record has already been created (so getProvenance would return it)
+    const timestamp = new Date().getTime();
+    const record = JSON.parse(recordData.get('provenanceRecord') as string);
+    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve([{"record": record, "offlineTimestamp": timestamp}])});
+
+    // Make sure that confirmRequestFulfilled returned true
+    const recordValid = await confirmRequestFulfilled(recordKey, record, timestamp)
+    expect(recordValid).toBe(true);
   });
+
+  it("Test confirmRequestFulfilled failing to verify a new record", async () => {
+    resetStashValues();
+
+    let [recordKey, recordData] = await createRequest(
+      'Unverified Record',
+      'Test for confirmRequestFulfilled'
+    );
+
+    // Mock fetch to throw an error
+    const timestamp = new Date().getTime();
+    const record = JSON.parse(recordData.get('provenanceRecord') as string);
+    mockFetch.mockResolvedValue({
+        status: 500,
+        statusText: "Mock fetch failure"
+    });
+
+    // Make sure that confirmRequestFulfilled threw the mocked error
+    try {
+      await confirmRequestFulfilled(recordKey, record, timestamp)
+      expect.fail('Expected confirmRequestFulfilled to throw a mocked error to test error handling');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      expect(errorMessage).toBe("500 Mock fetch failure");
+    }
+
+    // Mock fetch to succeed but return a non-matching record
+    const nonMatchingTimestamp = new Date().getTime() + 5;
+    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve([{"record": record, "offlineTimestamp": nonMatchingTimestamp}])});
+
+    // Make sure that confirmRequestFulfilled returned false (since the record wasn't in the returned provenance)
+    const recordValid = await confirmRequestFulfilled(recordKey, record, timestamp)
+    expect(recordValid).toBe(false);
+  });
+});
+
+describe("Offline Worker Spotty Connection Tests", async() => {
+  // Wait for the offline worker to start
+  offlineQueueConsumerWorker();
+  await new Promise((r) => setTimeout(r, 10000));
+
+  // Test POST failures (offline AND regular failure [aka post failed for another reason])
+  it("Test POST Failure", async() => {
+    resetStashValues();
+
+    // Mock fetch to return undefined (post comes first so we can generally just mock fetch)
+    mockFetch.mockResolvedValue(undefined);
+
+    // Put a record into the queue
+    let [queuedKey, queuedData] = await createRequest(
+      'POST Offline',
+      'Check for record loss on POST failure offline'
+    );
+    let queuedRecord = JSON.parse(queuedData.get('provenanceRecord') as string);
+    stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedRecord);
+    await new Promise((r) => setTimeout(r, 5005));
+
+    // Confirm that fetch ran and that the record is still in the queue
+    expect(mockFetch).toHaveLastResolvedWith(undefined);
+    let queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
+    expect(queuedStash.length).toEqual(1);
+
+    // Mock fetch to return 500
+    mockFetch.mockResolvedValue({ok: false, status: 500});
+    await new Promise((r) => setTimeout(r, 5005));
+
+    // Confirm that the record was moved into the failed stash
+    queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
+    const failedStash = JSON.parse(localStorage.getItem('gdt-stash-failed') || '[]');
+    expect(queuedStash.length).toEqual(0);
+    expect(failedStash.length).toEqual(1);
+  }, 20000);
+
+  // Test GET offline failures (post passes get offline)
+  // GET fails offline, then comes back online and succeeds
+  it("Test GET Failure Offline Then Success", async() => {
+    resetStashValues();
+
+    // Mock post requests to succeed and get requests to return undefined
+    mockFetch
+      .mockResolvedValueOnce({ok: true, status: 200})  // POST should succeed
+      .mockResolvedValue(undefined)  // GET should fail
+
+    // Put a record into the queue
+    let [queuedKey, queuedData] = await createRequest(
+      'GET Offline',
+      'Check for record loss on GET failure offline'
+    );
+    let queuedRecord = JSON.parse(queuedData.get('provenanceRecord') as string);
+
+    // stashOfflineRequest generates a timestamp, which is why we grab the queued record after stashing
+    stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedRecord);
+    let queuedRequest = JSON.parse(localStorage.getItem("gdt-stash-queued") || "[]");
+    
+    await new Promise((r) => setTimeout(r, 5005));
+
+    // Confirm that the record was successfully "posted" (index 1 checks the first fetch which was POST)
+    expect(mockFetch).toHaveNthResolvedWith(1, {ok: true, status: 200});
+
+    // Confirm the the request was moved to the unverified stash to validate later
+    expect(mockFetch).toHaveLastResolvedWith(undefined);
+    let queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
+    let unverifiedStash = JSON.parse(localStorage.getItem('gdt-stash-unverified') || '[]');
+    expect(queuedStash.length).toEqual(0);
+    expect(unverifiedStash.length).toEqual(1);
+
+    // Mock fetch to pass again and confirm that the record is valid and moved to fulfilled
+    const mockRecord = [{record: queuedData, offlineTimestamp: queuedRequest["timestamp"]}];
+    mockFetch
+      .mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockRecord)})  // GET should succeed
+
+    await new Promise((r) => setTimeout(r, 5005));
+    unverifiedStash = JSON.parse(localStorage.getItem('gdt-stash-unverified') || '[]');
+    let fulfilledStash = (localStorage.getItem('gdt-stash-fulfilled') || '').split(",");
+    expect(unverifiedStash.length).toEqual(0);
+    expect(fulfilledStash.length).toEqual(1);
+  }, 20000);
+
+  // GET fails offline, then comes back online and fails (404 not found)
+  it("Test GET Failure Offline Then Failure (404 Not Found)", async() => {
+    resetStashValues();
+
+    // Mock post requests to succeed and get requests to return undefined
+    mockFetch
+      .mockResolvedValueOnce({ok: true, status: 200})  // POST should succeed
+      .mockResolvedValue(undefined)  // GET should fail
+
+    // Put a record into the queue
+    let [queuedKey, queuedData] = await createRequest(
+      'GET Offline',
+      'Check for record loss on GET failure offline'
+    );
+    let queuedRecord = JSON.parse(queuedData.get('provenanceRecord') as string);
+    stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedRecord);
+    await new Promise((r) => setTimeout(r, 5005));
+
+    // Confirm that the record was successfully "posted" (index 1 checks the first fetch which was POST)
+    expect(mockFetch).toHaveNthResolvedWith(1, {ok: true, status: 200});
+
+    // Confirm the the request was moved to the unverified stash to validate later
+    expect(mockFetch).toHaveLastResolvedWith(undefined);
+    let queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
+    let unverifiedStash = JSON.parse(localStorage.getItem('gdt-stash-unverified') || '[]');
+    expect(queuedStash.length).toEqual(0);
+    expect(unverifiedStash.length).toEqual(1);
+
+    // Mock fetch to fail online (404) and confirm that the record is invalid and moved to failed
+    mockFetch
+      .mockResolvedValue({ok: false, status: 404})  // GET should fail online
+
+    await new Promise((r) => setTimeout(r, 5005));
+    unverifiedStash = JSON.parse(localStorage.getItem('gdt-stash-unverified') || '[]');
+    let failedStash = JSON.parse(localStorage.getItem('gdt-stash-failed') || '[]');
+    expect(unverifiedStash.length).toEqual(0);
+    expect(failedStash.length).toEqual(1);
+  }, 20000);
+
+  // GET fails offline, then comes back online and fails (record returned doesn't match queued)
+  it("Test GET Failure Offline Then Failure (Record Doesn't Match)", async() => {
+    resetStashValues();
+
+    // Mock post requests to succeed and get requests to return undefined
+    mockFetch
+      .mockResolvedValueOnce({ok: true, status: 200})  // POST should succeed
+      .mockResolvedValue(undefined)  // GET should fail
+
+    // Put a record into the queue
+    let [queuedKey, queuedData] = await createRequest(
+      'GET Offline',
+      'Check for record loss on GET failure offline'
+    );
+    let queuedRecord = JSON.parse(queuedData.get('provenanceRecord') as string);
+    stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedRecord);
+    await new Promise((r) => setTimeout(r, 5005));
+
+    // Confirm that the record was successfully "posted" (index 1 checks the first fetch which was POST)
+    expect(mockFetch).toHaveNthResolvedWith(1, {ok: true, status: 200});
+
+    // Confirm the the request was moved to the unverified stash to validate later
+    expect(mockFetch).toHaveLastResolvedWith(undefined);
+    let queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
+    let unverifiedStash = JSON.parse(localStorage.getItem('gdt-stash-unverified') || '[]');
+    expect(queuedStash.length).toEqual(0);
+    expect(unverifiedStash.length).toEqual(1);
+
+    // Mock fetch to succeed but return the wrong record, then confirm that the record was moved to failed
+    const nonMatchingTimestamp = new Date().getTime() + 5;
+    const mockRecord = [{record: queuedData, offlineTimestamp: nonMatchingTimestamp}];
+    mockFetch
+      .mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockRecord)})  // GET should succeed
+
+    await new Promise((r) => setTimeout(r, 5005));
+    unverifiedStash = JSON.parse(localStorage.getItem('gdt-stash-unverified') || '[]');
+    let failedStash = JSON.parse(localStorage.getItem('gdt-stash-failed') || '[]');
+    expect(unverifiedStash.length).toEqual(0);
+    expect(failedStash.length).toEqual(1);
+  }, 20000);
+
+  // Test GET online failures (post passes get 404)
+  it("Test GET Failure Online", async() => {
+    resetStashValues();
+
+    // Mock post requests to succeed and get requests to return 404
+    mockFetch
+      .mockResolvedValueOnce({ok: true, status: 200})  // POST should succeed
+      .mockResolvedValue({ok: false, status: 404})  // GET should fail
+
+    // Put a record into the queue
+    let [queuedKey, queuedData] = await createRequest(
+      'GET Online',
+      'Check for record loss on GET failure online'
+    );
+    let queuedRecord = JSON.parse(queuedData.get('provenanceRecord') as string);
+    stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedRecord);
+    await new Promise((r) => setTimeout(r, 5005));
+
+    // Confirm that the record was successfully "posted" (index 1 checks the first fetch which was POST)
+    expect(mockFetch).toHaveNthResolvedWith(1, {ok: true, status: 200});
+    
+    // Confirm that the get request failed and the record was moved into the failed stash
+    expect(mockFetch).toHaveLastResolvedWith({ok: false, status: 404});
+    const queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
+    const failedStash = JSON.parse(localStorage.getItem('gdt-stash-failed') || '[]');
+    expect(queuedStash.length).toEqual(0);
+    expect(failedStash.length).toEqual(1);
+  }, 20000);
+
+  // Turn off the worker
+  localStorage.setItem('gdt-offline-worker-active', 'false');
 });
 
 describe("Confirm offline edits page buttons do not interrupt the worker", async() => {
@@ -584,13 +829,13 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
   });
 
   it("Dismiss all edits, Dismiss published edits, and Dismiss edit buttons", async() => {
-
     const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const timestamp = new Date().getTime();
 
     // Mock fetch once to post the record after a delay (so we have time to click buttons before the record is done creating)
     const mockRecord = [{record: {blobType: 'deviceInitializer'}}];
     mockFetch.mockImplementationOnce(async () => {
-      await delay(3000);
+      await delay(4000);
       return {
         json: () => Promise.resolve(mockRecord)
       }
@@ -602,36 +847,40 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     // Put fulfilled, failed, and queued keys into localStorage for the wrapper to mount
     localStorage.setItem("gdt-stash-fulfilled",
       JSON.stringify([
-        {key: "fulfilledKey1",
+        {key: "7MapKSJxYiB6CahokXiFEM",
         data:{
           deviceName: "Test Fulfilled Record",
           description: "Fulfilled record for testing offline edits buttons with worker"
-        }},
-        {key: "fulfilledKey2",
+        },
+        timestamp},
+        {key: "M16iySC5XmMDyPFQdJAaZT",
         data:{
           deviceName: "Test Fulfilled Record 2",
           description: "2nd fulfilled record for testing offline edits buttons with worker"
-        }}
+        },
+        timestamp}
       ])
     );
 
     localStorage.setItem("gdt-stash-failed",
       JSON.stringify([{
-        key: "failedKey1",
+        key: "SSBxU8g5s74EgqRNSCCFL6",
         data:{
           deviceName: "Test Failed Record",
           description: "Failed record for testing offline edits buttons with worker"
-        }
+        },
+        timestamp
       }])
     );
 
     localStorage.setItem("gdt-stash-queued",
       JSON.stringify([{
-        key: "queuedKey1",
+        key: "AX3MTiLXg1eTJutYedeFKn",
         data:{
           deviceName: "Test Record",
           description: "Record for testing offline edits buttons with worker"
-        }
+        },
+        timestamp
       }])
     );
 
@@ -639,9 +888,17 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     const wrapper = mount(OfflineEdits);
     await delay(100)  // Wait for the page to load
 
+    // Mocking fetch to return the queued record so confirmRequestFulfilled can validate it
+    const record = {
+      deviceName: "Test Record",
+      description: "Record for testing offline edits buttons with worker"
+    };
+    const mockRecord2 = [{record: record, offlineTimestamp: timestamp}];
+    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockRecord2)});
+
     // Calling worker without await so it can run in the background, the wait after is to make sure the worker has started running
     offlineQueueConsumerWorker();
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled(), { timeout: 10000, interval: 50 });
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled(), { timeout: 16000, interval: 50 });
 
     // Click on all the dismiss buttons while the worker is in the process of creating our queued record
     // Click on 'Dismiss edit' button to clear that specific published edit
@@ -651,13 +908,14 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     await wrapper.find('.confirm-dismiss').trigger('click');
 
     // Test to check if 'Dismiss one edit' button is working along with confirmation button after worker started
-    expect(JSON.parse(localStorage.getItem('gdt-stash-fulfilled'))).toEqual([
+    expect(JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]')).toEqual([
       {
-        key: "fulfilledKey2",
+        key: "M16iySC5XmMDyPFQdJAaZT",
         data:{
           deviceName: "Test Fulfilled Record 2",
           description: "2nd fulfilled record for testing offline edits buttons with worker"
-        }
+        },
+        timestamp
       }
     ]);
 
@@ -680,15 +938,19 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     // Test to see if failed stash is cleared after 'Dismiss all edits' button was clicked
     expect(localStorage.getItem('gdt-stash-failed')).toBe(null);
 
-    // Wait for the worker to finish creating the queued record and confirm it wasn't lost
-    await delay(30000);
+    // Wait for the worker to finish creating the queued record
+    await delay(5005);
+
+    // Confirm that the record was moved to the fulfilled stash
     const fulfilledStash = JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]');
     expect(fulfilledStash.length).toBe(1);
-    expect(fulfilledStash[0]["key"]).toBe('queuedKey1');
-
+    expect(fulfilledStash[0]["key"]).toBe('AX3MTiLXg1eTJutYedeFKn');
     expect(fulfilledStash[0]["data"]).toEqual({
       deviceName: "Test Record",
       description: "Record for testing offline edits buttons with worker"
-    })  
+    });
   });
+
+  // Turn off the worker
+  localStorage.setItem('gdt-offline-worker-active', 'false');
 }, 40000);

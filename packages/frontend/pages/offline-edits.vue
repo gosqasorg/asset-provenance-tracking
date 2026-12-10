@@ -109,6 +109,7 @@ data() {
 async mounted() {
     try {
         this.getKeysFromStash("gdt-stash-failed");
+        this.getKeysFromStash("gdt-stash-unverified");
         this.getKeysFromStash("gdt-stash-queued");
         this.getKeysFromStash("gdt-stash-fulfilled");
     } catch (error) {
@@ -127,7 +128,7 @@ methods: {
         for (const request of JSON.parse(stashedRequests)) {
             if (JSON.stringify(request) == "{}") {
                 continue
-            } else if (stashName.includes("queued")) {
+            } else if (stashName.includes("queued") || stashName.includes("unverified")) {
                 this.queuedKeys.push(request["key"]);
             } else if (stashName.includes("failed")) {
                 this.failedKeys.push(request["key"]);
@@ -138,6 +139,7 @@ methods: {
     },
     clearAllEdits() {
         localStorage.removeItem('gdt-stash-queued');
+        localStorage.removeItem('gdt-stash-unverified');
         localStorage.removeItem('gdt-stash-failed');
         localStorage.removeItem('gdt-stash-fulfilled');
         window.location.reload();
@@ -173,7 +175,7 @@ methods: {
             let failedRequests = JSON.parse(localStorage.getItem("gdt-stash-failed") || '{}');
             let stashedRequest = failedRequests[index];
 
-            // Display a custom error message if stashedRecord is undefined
+            // Display a custom error message if stashedRequest is undefined
             if (!stashedRequest) {
                 this.$snackbar.add({
                     type: 'error',

@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import {encode as base58encode } from '@urlpack/base58'
+import { encode as base58encode } from '@urlpack/base58';
 
 export async function makeDeviceKey(): Promise<Uint8Array> {
   const key = await crypto.subtle.generateKey({
