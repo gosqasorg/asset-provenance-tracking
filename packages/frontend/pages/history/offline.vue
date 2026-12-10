@@ -20,10 +20,10 @@ their items while offline.
 
 <script setup lang="ts">
 import { detectOffline } from '~/composables/detectOffline.js';
-import { offlineModeFeatureFlag } from '~/services/azureFuncs'
+import { offlineModeFeatureFlag } from '~/services/azureFuncs';
 
     const route = useRoute()
-    let offline = false;
+    let offline = ref(false);
     
     if (offlineModeFeatureFlag) {
         offline = detectOffline();
@@ -118,7 +118,7 @@ import { offlineModeFeatureFlag } from '~/services/azureFuncs'
 </template>
 
 <script lang="ts">
-import { postProvenance, displayOfflineBanner, displayOnlineBanner, stashOfflineRequest, removeOfflineRequest, offlineModeFeatureFlag } from '~/services/azureFuncs';
+import { postProvenance, displayOfflineBanner, displayOnlineBanner, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
 import { EventBus } from '~/utils/event-bus';
 import { validateFileSize } from '~/utils/fileSizeValidation';
 import jsQR from 'jsqr';

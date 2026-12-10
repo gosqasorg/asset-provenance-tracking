@@ -14,6 +14,8 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
+import { detectOffline } from '~/composables/detectOffline.js';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs';
 import { recordHasParent } from '~/utils/descendantList';
 
 const route = useRoute();
@@ -23,6 +25,11 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 const provenance = await getProvenance(String(recordKey));
 
 const hasParent = recordHasParent(provenance);
+
+let offline = ref(false);
+if (offlineModeFeatureFlag){
+	offline = detectOffline();
+}
 
 </script>
 
@@ -69,7 +76,7 @@ const hasParent = recordHasParent(provenance);
                         <ProvenanceShareDropdown :deviceName="deviceRecord.deviceName" :description="deviceRecord.description">
                         </ProvenanceShareDropdown>
 
-                        <button class="btn px-3 device-btn secondary-btn" data-bs-toggle="modal" data-bs-target="#notifModal">
+                        <button v-if="!offline" class="btn px-3 device-btn secondary-btn" data-bs-toggle="modal" data-bs-target="#notifModal">
                             Get email notifications
                         </button>
                     </div>
@@ -97,11 +104,11 @@ const hasParent = recordHasParent(provenance);
                             </div>
                         </div>
 
-                        <CsvFile :recordKey="_recordKey"></CsvFile>
+                        <CsvFile v-if="!offline" :recordKey="_recordKey"></CsvFile>
                     </div>
 
                     <div>
-                        <ProvenanceCSV :recordKey="_recordKey"></ProvenanceCSV>
+                        <ProvenanceCSV v-if="!offline" :recordKey="_recordKey"></ProvenanceCSV>
                     </div>                    
                 </div>
             </div>        

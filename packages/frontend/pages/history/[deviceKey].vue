@@ -28,7 +28,7 @@ const route = useRoute();
 const recordKey = route.params.deviceKey as string;
 const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}`;
 
-let offline = false;
+let offline = ref(false);
 if (offlineModeFeatureFlag){
 	offline = detectOffline();
 }
@@ -146,7 +146,9 @@ if (offlineModeFeatureFlag){
 					:downloadQRCodeMethod="downloadQRCode"
 					:downloadQRCodeWithTextMethod="downloadQRCodeWithText"
 					:showWithTextMethod="showWithText"
-					:resetToDefaultMethod="resetToDefaultImage">
+					:resetToDefaultMethod="resetToDefaultImage"
+					:font-size="20"
+					:height="66">
 				</ProvenanceDownloadDropdown>
 
 
@@ -197,7 +199,7 @@ if (offlineModeFeatureFlag){
 				<div> <a :href="`/history/${deviceRecord?.publicKey}`">{{ deviceRecord?.publicKey }}</a></div>
 			</div>
 			<div v-if="(childKeys?.length > 0) || hasPublicKey">
-				<div> Child Keys:
+				<div style="margin-bottom: 27px;"> Child Keys:
 				<div>
 					<KeyList v-bind:keys="childKeys" />
 				</div>
@@ -222,7 +224,7 @@ if (offlineModeFeatureFlag){
 </template>
 
 <script lang="ts">
-import { getProvenance, displayOnlineBanner, displayOfflineBanner, offlineModeFeatureFlag } from '~/services/azureFuncs';
+import { getProvenance, displayOnlineBanner, displayOfflineBanner } from '~/services/azureFuncs';
 import { ref } from 'vue'
 import KeyList from '~/components/KeyList.vue';
 import Banner from '~/components/Banner.vue';

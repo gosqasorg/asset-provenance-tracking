@@ -83,7 +83,7 @@ import { offlineModeFeatureFlag } from '~/services/azureFuncs'
 export default {
     components: { NavButton },
     setup() {
-        let offline = false;
+        let offline = ref(false);
         if (offlineModeFeatureFlag){
             offline = detectOffline();
         }
