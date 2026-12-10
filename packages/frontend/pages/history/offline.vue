@@ -118,12 +118,11 @@ import { offlineModeFeatureFlag } from '~/services/azureFuncs';
 </template>
 
 <script lang="ts">
-import { postProvenance, displayOfflineBanner, displayOnlineBanner, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
+import { postProvenance, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
 import { EventBus } from '~/utils/event-bus';
 import { validateFileSize } from '~/utils/fileSizeValidation';
 import jsQR from 'jsqr';
 import { ref } from 'vue';
-import { detectOffline } from '~/composables/detectOffline';
 import { closingXOnBanner } from '~/components/Forms/CreateDevice.vue';
 
 const video = ref()

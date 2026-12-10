@@ -224,14 +224,13 @@ if (offlineModeFeatureFlag){
 </template>
 
 <script lang="ts">
-import { getProvenance, displayOnlineBanner, displayOfflineBanner } from '~/services/azureFuncs';
+import { getProvenance } from '~/services/azureFuncs';
 import { ref } from 'vue'
 import KeyList from '~/components/KeyList.vue';
 import Banner from '~/components/Banner.vue';
 import InvalidHistoryKey from '~/components/InvalidHistoryKey.vue';
 import { useRuntimeConfig } from '#app';
 import { recordHasParent } from '~/utils/descendantList';
-import { detectOffline } from '~/composables/detectOffline';
 import { closingXOnBanner } from '~/components/Forms/CreateDevice.vue';
 
 let deviceRecord: any;
@@ -349,8 +348,7 @@ beforeUnmount() {
 computed: {
 	// Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable xToggle variable is an empty string
 	onlineBannerToggle() {
-		if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && 
-       ) {
+		if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && offlineModeFeatureFlag) {
 			return true;
 		} 
 		return false;
