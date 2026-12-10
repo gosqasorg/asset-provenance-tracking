@@ -822,136 +822,135 @@ describe("Offline Worker Spotty Connection Tests", async() => {
   localStorage.setItem('gdt-offline-worker-active', 'false');
 });
 
-// TODO: fix test below and uncomment once working
-// describe("Confirm offline edits page buttons do not interrupt the worker", async() => {
-//   // Clear localStorage mock data before each test
-//   beforeEach(() => {
-//     localStorage.clear()
-//   });
+describe("Confirm offline edits page buttons do not interrupt the worker", async() => {
+  // Clear localStorage mock data before each test
+  beforeEach(() => {
+    localStorage.clear()
+  });
 
-//   it("Dismiss all edits, Dismiss published edits, and Dismiss edit buttons", async() => {
-//     const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-//     const timestamp = new Date().getTime();
+  it("Dismiss all edits, Dismiss published edits, and Dismiss edit buttons", async() => {
+    const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const timestamp = new Date().getTime();
 
-//     // Mock fetch once to post the record after a delay (so we have time to click buttons before the record is done creating)
-//     const mockRecord = [{record: {blobType: 'deviceInitializer'}}];
-//     mockFetch.mockImplementationOnce(async () => {
-//       await delay(3000);
-//       return {
-//         json: () => Promise.resolve(mockRecord)
-//       }
-//     })
+    // Mock fetch once to post the record after a delay (so we have time to click buttons before the record is done creating)
+    const mockRecord = [{record: {blobType: 'deviceInitializer'}}];
+    mockFetch.mockImplementationOnce(async () => {
+      await delay(4000);
+      return {
+        json: () => Promise.resolve(mockRecord)
+      }
+    })
 
-//     // Mock fetch to get the mocked record without a delay
-//     mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockRecord)});
+    // Mock fetch to get the mocked record without a delay
+    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockRecord)});
 
-//     // Put fulfilled, failed, and queued keys into localStorage for the wrapper to mount
-//     localStorage.setItem("gdt-stash-fulfilled",
-//       JSON.stringify([
-//         {key: "7MapKSJxYiB6CahokXiFEM",
-//         data:{
-//           deviceName: "Test Fulfilled Record",
-//           description: "Fulfilled record for testing offline edits buttons with worker"
-//         },
-//         timestamp},
-//         {key: "M16iySC5XmMDyPFQdJAaZT",
-//         data:{
-//           deviceName: "Test Fulfilled Record 2",
-//           description: "2nd fulfilled record for testing offline edits buttons with worker"
-//         },
-//         timestamp}
-//       ])
-//     );
+    // Put fulfilled, failed, and queued keys into localStorage for the wrapper to mount
+    localStorage.setItem("gdt-stash-fulfilled",
+      JSON.stringify([
+        {key: "7MapKSJxYiB6CahokXiFEM",
+        data:{
+          deviceName: "Test Fulfilled Record",
+          description: "Fulfilled record for testing offline edits buttons with worker"
+        },
+        timestamp},
+        {key: "M16iySC5XmMDyPFQdJAaZT",
+        data:{
+          deviceName: "Test Fulfilled Record 2",
+          description: "2nd fulfilled record for testing offline edits buttons with worker"
+        },
+        timestamp}
+      ])
+    );
 
-//     localStorage.setItem("gdt-stash-failed",
-//       JSON.stringify([{
-//         key: "SSBxU8g5s74EgqRNSCCFL6",
-//         data:{
-//           deviceName: "Test Failed Record",
-//           description: "Failed record for testing offline edits buttons with worker"
-//         },
-//         timestamp
-//       }])
-//     );
+    localStorage.setItem("gdt-stash-failed",
+      JSON.stringify([{
+        key: "SSBxU8g5s74EgqRNSCCFL6",
+        data:{
+          deviceName: "Test Failed Record",
+          description: "Failed record for testing offline edits buttons with worker"
+        },
+        timestamp
+      }])
+    );
 
-//     localStorage.setItem("gdt-stash-queued",
-//       JSON.stringify([{
-//         key: "AX3MTiLXg1eTJutYedeFKn",
-//         data:{
-//           deviceName: "Test Record",
-//           description: "Record for testing offline edits buttons with worker"
-//         },
-//         timestamp
-//       }])
-//     );
+    localStorage.setItem("gdt-stash-queued",
+      JSON.stringify([{
+        key: "AX3MTiLXg1eTJutYedeFKn",
+        data:{
+          deviceName: "Test Record",
+          description: "Record for testing offline edits buttons with worker"
+        },
+        timestamp
+      }])
+    );
 
-//     // Mount component so wrapper can render the component (Dismiss all edits button, dismiss published edits button, and dismiss edit button)
-//     const wrapper = mount(OfflineEdits);
-//     await delay(100)  // Wait for the page to load
+    // Mount component so wrapper can render the component (Dismiss all edits button, dismiss published edits button, and dismiss edit button)
+    const wrapper = mount(OfflineEdits);
+    await delay(100)  // Wait for the page to load
 
-//     // Mocking fetch to return the queued record so confirmRequestFulfilled can validate it
-//     const record = {
-//       deviceName: "Test Record",
-//       description: "Record for testing offline edits buttons with worker"
-//     };
-//     const mockRecord2 = [{record: record, offlineTimestamp: timestamp}];
-//     mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockRecord2)});
+    // Mocking fetch to return the queued record so confirmRequestFulfilled can validate it
+    const record = {
+      deviceName: "Test Record",
+      description: "Record for testing offline edits buttons with worker"
+    };
+    const mockRecord2 = [{record: record, offlineTimestamp: timestamp}];
+    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockRecord2)});
 
-//     // Calling worker without await so it can run in the background, the wait after is to make sure the worker has started running
-//     offlineQueueConsumerWorker();
-//     await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled(), { timeout: 16000, interval: 50 });
+    // Calling worker without await so it can run in the background, the wait after is to make sure the worker has started running
+    offlineQueueConsumerWorker();
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled(), { timeout: 16000, interval: 50 });
 
-//     // Click on all the dismiss buttons while the worker is in the process of creating our queued record
-//     // Click on 'Dismiss edit' button to clear that specific published edit
-//     await wrapper.find('#offline-edits-container > div:nth-of-type(3) > .key-box > button:nth-of-type(2)').trigger('click');
+    // Click on all the dismiss buttons while the worker is in the process of creating our queued record
+    // Click on 'Dismiss edit' button to clear that specific published edit
+    await wrapper.find('#offline-edits-container > div:nth-of-type(3) > .key-box > button:nth-of-type(2)').trigger('click');
 
-//     // Click 'Dismiss edit' button again to confirm
-//     await wrapper.find('.confirm-dismiss').trigger('click');
+    // Click 'Dismiss edit' button again to confirm
+    await wrapper.find('.confirm-dismiss').trigger('click');
 
-//     // Test to check if 'Dismiss one edit' button is working along with confirmation button after worker started
-//     expect(JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]')).toEqual([
-//       {
-//         key: "M16iySC5XmMDyPFQdJAaZT",
-//         data:{
-//           deviceName: "Test Fulfilled Record 2",
-//           description: "2nd fulfilled record for testing offline edits buttons with worker"
-//         },
-//         timestamp
-//       }
-//     ]);
+    // Test to check if 'Dismiss one edit' button is working along with confirmation button after worker started
+    expect(JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]')).toEqual([
+      {
+        key: "M16iySC5XmMDyPFQdJAaZT",
+        data:{
+          deviceName: "Test Fulfilled Record 2",
+          description: "2nd fulfilled record for testing offline edits buttons with worker"
+        },
+        timestamp
+      }
+    ]);
 
-//     // Click on the 'Dismiss published edits' button
-//     await wrapper.find('button.dismiss:nth-child(4)').trigger('click');
-//     // Click 'Dismiss published edits' button again to confirm
-//     await wrapper.find('.confirm-dismiss').trigger('click');
+    // Click on the 'Dismiss published edits' button
+    await wrapper.find('button.dismiss:nth-child(4)').trigger('click');
+    // Click 'Dismiss published edits' button again to confirm
+    await wrapper.find('.confirm-dismiss').trigger('click');
 
-//     // Test to see if published edits stash is empty after 'Dismiss published edits' button was clicked
-//     expect(localStorage.getItem('gdt-stash-fulfilled')).toBe(null)
+    // Test to see if published edits stash is empty after 'Dismiss published edits' button was clicked
+    expect(localStorage.getItem('gdt-stash-fulfilled')).toBe(null)
 
-//     // Click on the 'Dismiss all edits' button, then the confirmation button afterwards to clear all stashes
-//     await wrapper.find('button.dismiss:nth-child(3)').trigger('click');
-//     // Click on the 'Dismiss all edits' button again to confirm
-//     await wrapper.find('.confirm-dismiss').trigger('click');
+    // Click on the 'Dismiss all edits' button, then the confirmation button afterwards to clear all stashes
+    await wrapper.find('button.dismiss:nth-child(3)').trigger('click');
+    // Click on the 'Dismiss all edits' button again to confirm
+    await wrapper.find('.confirm-dismiss').trigger('click');
 
-//     // Test to check if 'Dismiss all edits' button clears all keys in queued stash
-//     expect(localStorage.getItem('gdt-stash-queued')).toBe(null);
+    // Test to check if 'Dismiss all edits' button clears all keys in queued stash
+    expect(localStorage.getItem('gdt-stash-queued')).toBe(null);
 
-//     // Test to see if failed stash is cleared after 'Dismiss all edits' button was clicked
-//     expect(localStorage.getItem('gdt-stash-failed')).toBe(null);
+    // Test to see if failed stash is cleared after 'Dismiss all edits' button was clicked
+    expect(localStorage.getItem('gdt-stash-failed')).toBe(null);
 
-//     // Wait for the worker to finish creating the queued record
-//     await delay(5005);
+    // Wait for the worker to finish creating the queued record
+    await delay(5005);
 
-//     // Confirm that the record was moved to the fulfilled stash
-//     const fulfilledStash = JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]');
-//     expect(fulfilledStash.length).toBe(1);
-//     expect(fulfilledStash[0]["key"]).toBe('AX3MTiLXg1eTJutYedeFKn');
-//     expect(fulfilledStash[0]["data"]).toEqual({
-//       deviceName: "Test Record",
-//       description: "Record for testing offline edits buttons with worker"
-//     });
-//   });
+    // Confirm that the record was moved to the fulfilled stash
+    const fulfilledStash = JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]');
+    expect(fulfilledStash.length).toBe(1);
+    expect(fulfilledStash[0]["key"]).toBe('AX3MTiLXg1eTJutYedeFKn');
+    expect(fulfilledStash[0]["data"]).toEqual({
+      deviceName: "Test Record",
+      description: "Record for testing offline edits buttons with worker"
+    });
+  });
 
-//   // Turn off the worker
-//   localStorage.setItem('gdt-offline-worker-active', 'false');
-// }, 40000);
+  // Turn off the worker
+  localStorage.setItem('gdt-offline-worker-active', 'false');
+}, 40000);
