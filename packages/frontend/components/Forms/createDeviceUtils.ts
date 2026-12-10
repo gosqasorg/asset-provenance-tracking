@@ -5,7 +5,7 @@ export async function createRecordDeviceInitializer (
   children_key: string = '',
   hasParent: boolean = false,
   isPublicKey: boolean = false
-): Promise<[string, FormData]> {
+): Promise<[string, FormData, object]> {
   const key = await makeEncodedDeviceKey();
   const record = {
     blobType: 'deviceInitializer',

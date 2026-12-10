@@ -130,6 +130,7 @@ import Banner from '../Banner.vue';
 import ButtonComponent from '../ButtonComponent.vue';
 import { isNavigationFailure } from 'vue-router';
 import { useRuntimeConfig } from '#app';
+import { createRecordDeviceInitializer } from '~/components/Forms/createDeviceUtils.js'
 
 //TODO: add const for max limit of notification subscriptions
 export default {
@@ -243,20 +244,21 @@ export default {
             try {
                 // Create a new deviceKey if we didn't get one from a stashed record
                 // Can be imported
+
+                let [key, formData, record] = await createRecordDeviceInitializer(
+                    this.name, 
+                    this.description, 
+                    this.tags, 
+                    this.children_key, 
+                    this.hasParent, 
+                    this.isPublicKey
+                );
+
                 if (!validateKey(this.deviceKey)) {
-                    this.deviceKey = await makeEncodedDeviceKey();
+                    this.deviceKey = key
                 }
 
                 // createRecordDeviceInitializer could be a useful function. Especially given it's how the frontend does things. 
-                const record = {
-                    blobType: 'deviceInitializer',
-                    deviceName: this.name,
-                    description: this.description,
-                    tags: this.tags,
-                    children_key: '',
-                    hasParent: this.hasParent,
-                    isPublicKey: this.isPublicKey,
-                }
 
                 // Already imported
                 const response = await postProvenance(this.deviceKey, record, this.pictures || []);
