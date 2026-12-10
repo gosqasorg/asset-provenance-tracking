@@ -1,6 +1,11 @@
-import { offlineQueueConsumerWorker, offlineModeFeatureFlag } from "~/services/azureFuncs"
+import { offlineQueueConsumerWorker, offlineModeFeatureFlag, updateOfflineFeatureFlag } from "~/services/azureFuncs";
 
 export default defineNuxtPlugin((nuxtApp) => {
+    // If we're not on production, enable offline features
+    if (!(useRuntimeConfig().public.baseUrl).includes("gdtprodbackend")) {
+        updateOfflineFeatureFlag(true);
+    }
+
     if (offlineModeFeatureFlag) {
         // Turn off all previous offline worker instances
         localStorage.setItem('gdt-offline-worker-active', 'false');
