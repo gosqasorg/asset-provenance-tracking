@@ -21,10 +21,17 @@ their items.
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
+import { detectOffline } from '~/composables/detectOffline.js';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs'
 
 const route = useRoute();
 const recordKey = route.params.deviceKey as string;
 const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}`;
+
+let offline = ref(false);
+if (offlineModeFeatureFlag){
+	offline = detectOffline();
+}
 </script>
 
 <template>
@@ -133,13 +140,15 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 			</section>
 
             <div class="action-buttons">
-	        	<button class="btn notif-btn" data-bs-toggle="modal" data-bs-target="#notifModal">Get email notifications</button>
+	        	<button v-if="!offline" class="btn notif-btn" data-bs-toggle="modal" data-bs-target="#notifModal">Get email notifications</button>
 
 				<ProvenanceDownloadDropdown
 					:downloadQRCodeMethod="downloadQRCode"
 					:downloadQRCodeWithTextMethod="downloadQRCodeWithText"
 					:showWithTextMethod="showWithText"
-					:resetToDefaultMethod="resetToDefaultImage">
+					:resetToDefaultMethod="resetToDefaultImage"
+					:font-size="20"
+					:height="66">
 				</ProvenanceDownloadDropdown>
 
 
@@ -169,7 +178,7 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
               <ProvenanceFeed :recordKey="_recordKey" :provenance="deviceCreationRecord" />
             </section>
             <section id="create-record">
-              <ProvenanceCreateRecord :deviceRecord="deviceRecord" :recordKey="_recordKey" :hasRecalledRecord="hasRecalledRecord" />
+              <ProvenanceCreateRecord :deviceRecord="deviceRecord" :recordKey="_recordKey" :hasRecalledRecord="hasRecalledRecord" :offline="offline" />
             </section>
 
 			<section id="child-keys">
@@ -190,15 +199,15 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 				<div> <a :href="`/history/${deviceRecord?.publicKey}`">{{ deviceRecord?.publicKey }}</a></div>
 			</div>
 			<div v-if="(childKeys?.length > 0) || hasPublicKey">
-				<div> Child Keys:
+				<div style="margin-bottom: 27px;"> Child Keys:
 				<div>
 					<KeyList v-bind:keys="childKeys" />
 				</div>
 				</div>
-				<CsvFile :recordKey="_recordKey"></CsvFile>
+				<CsvFile v-if="!offline" :recordKey="_recordKey"></CsvFile>
 			</div>
 			
-			<ProvenanceCSV :recordKey="_recordKey"></ProvenanceCSV>
+			<ProvenanceCSV v-if="!offline" :recordKey="_recordKey"></ProvenanceCSV>
 			</section>
 
 		</div>
@@ -215,7 +224,7 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 </template>
 
 <script lang="ts">
-import { getProvenance, offlineModeFeatureFlag } from '~/services/azureFuncs';
+import { getProvenance, displayOnlineBanner, displayOfflineBanner } from '~/services/azureFuncs';
 import { ref } from 'vue'
 import KeyList from '~/components/KeyList.vue';
 import Banner from '~/components/Banner.vue';
@@ -340,7 +349,8 @@ beforeUnmount() {
 computed: {
 	// Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable xToggle variable is an empty string
 	onlineBannerToggle() {
-		if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && offlineModeFeatureFlag) {
+		if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && 
+       ) {
 			return true;
 		} 
 		return false;
