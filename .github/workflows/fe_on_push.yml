@@ -75,6 +75,8 @@ jobs:
           [ -d node_modules ] && rm -r node_modules
           rm package-lock.json 
           npm install -g npm@11.21.3
+          npm install
+          npm -version
           npx nuxi build --preset=azure
         env:
           FRONTEND_URL: https://red-stone-00f5d251e.5.azurestaticapps.net/
