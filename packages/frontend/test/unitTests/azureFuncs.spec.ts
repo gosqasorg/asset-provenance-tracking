@@ -822,6 +822,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
   localStorage.setItem('gdt-offline-worker-active', 'false');
 });
 
+// TODO: fix test below and uncomment once working
 // describe("Confirm offline edits page buttons do not interrupt the worker", async() => {
 //   // Clear localStorage mock data before each test
 //   beforeEach(() => {

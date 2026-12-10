@@ -45,8 +45,7 @@ jobs:
         run: |
           [ -d node_modules ] && rm -r node_modules
           rm package-lock.json 
-          curl -qL https://www.npmjs.com/install.sh | sh
-          npm install
+          npm install -g npm@11.19.1
           npx nuxi build --preset=azure
         env:
           FRONTEND_URL: https://red-stone-00f5d251e.5.azurestaticapps.net/
@@ -73,8 +72,7 @@ jobs:
         run: |
           [ -d node_modules ] && rm -r node_modules
           rm package-lock.json 
-          curl -qL https://www.npmjs.com/install.sh | sh
-          npm install
+          npm install -g npm@11.19.1
           npx nuxi build --preset=azure
         env:
           FRONTEND_URL: https://red-stone-00f5d251e.5.azurestaticapps.net/
