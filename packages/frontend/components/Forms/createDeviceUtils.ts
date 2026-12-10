@@ -1,4 +1,4 @@
-export async function createRequest (
+export async function createRecordDeviceInitializer (
   name: string,
   description: string,
   tags: string[] = [],
