@@ -105,7 +105,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         </div>
         
         <!-- Offline Banner Bottom-->
-        <Banner v-if="displayBanner" class="banner offline-banner" style="align-items: center; display: flex">
+        <Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner-bottom" style="align-items: center; display: flex">
             <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px; color: #fe9c9e;">&#9888;
             </div>
             <div style="margin-left: 10px;"><strong>You're offline:</strong> You can continue to use the site as normal. To post your changes, reopen this window when you're online again. Don't clear your cookies or close your browser, or your changes will be lost.
@@ -113,10 +113,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         </Banner>
 
         <!-- Back Online Banner -->
-        <Banner v-if="onlineBannerToggle" class="banner online-banner" style="align-items: center; display: flex">
+        <Banner v-if="onlineBannerToggle" class="banner online-banner" id="online-banner" style="align-items: center; display: flex">
             <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
             <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon. 
-            <RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>.
+            <RouterLink to="/offline-edits" @click="onlineBannerCloseToggle" class="banner-link">View my offline edits</RouterLink>.
             </div>
         </Banner>
 
@@ -171,7 +171,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  </template>
 
  <script lang="ts">
- import { postProvenance, getProvenance, displayOfflineBanner, displayOnlineBanner, postNotificationEmail, notifySubscribers, subscribeGroupToChildren, stashOfflineRequest } from '~/services/azureFuncs';
+ import { postProvenance, getProvenance, postNotificationEmail, notifySubscribers, offlineModeFeatureFlag, subscribeGroupToChildren, stashOfflineRequest } from '~/services/azureFuncs';
  import { EventBus } from '~/utils/event-bus';
  import { addChildKeys, addToGroup, notifyChildren, recallChildren } from '~/utils/descendantList';
  import { validateKey } from '~/utils/keyFuncs';
@@ -180,6 +180,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  import Banner from '../Banner.vue';
  import { useRuntimeConfig } from '#app';
  import { hiddenHasParent } from '~/pages/history/[deviceKey].vue'
+ import { detectOffline } from '~/composables/detectOffline';
+ import { closingXOnBanner } from '~/components/Forms/CreateDevice.vue';
 
  export default {
     data() {
@@ -203,6 +205,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             onDev: config.public.baseUrl.includes('gosqasbe') || config.public.baseUrl.includes('local'),
         }
     },
+    // For reactive boolean from detectOffline function to work in this file
+    setup() {
+        const displayOfflineBannerBoolean = detectOffline();
+        return {
+            displayOfflineBannerBoolean,
+        }
+    },
     props: {
         recordKey: {
             type: String,
@@ -224,6 +233,14 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             default: false
         }
     },
+    watch: {
+    // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+    displayOfflineBannerBoolean(newVal, oldVal) {
+        if (oldVal === false && newVal === true) {
+        localStorage.setItem('xToggle', '')
+        }
+    }
+},
     computed: {
         uniqueChildrenKeys() {
             const uniqueValues = [...new Set(this.newChildKeys)];
@@ -234,21 +251,12 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             // The Boolean constructor returns false for "" and true for []
             return Boolean(this.deviceRecord?.children_key);
         },
-        // Controls the visibility of offline banner based on global variable displayOfflineBanner
-        displayBanner() {
-            if (displayOfflineBanner === true) {
-                return true;
-            } else {
-                return false;
-            }
-        },
-        // Controls the visibility of online banner based on global variable displayOnlineBanner
+       // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable xToggle variable is an empty string
         onlineBannerToggle() {
-            if (displayOnlineBanner === true) {
+            if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && offlineModeFeatureFlag) {
                 return true;
-            } else {
-                return false;
-            }
+            } 
+            return false;
         },
         // Checks whether record is a child, disables 'Add to Group' field if is a child
         isChild() {
@@ -299,6 +307,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         },
         handleUpdateEmailTags(tags: string[]) {
             this.emailTags = tags;
+        },
+        // Activates toggle to display (X) on the online banner on the offline-edits page after user clicks on 'View my offline edits' to close the back online banners
+        onlineBannerCloseToggle() {
+            closingXOnBanner.value = true;
         },
         // Calls the email list normalization utility and sets the frontend error state when validation fails.
         validateNotificationEmails(): string[] | null {

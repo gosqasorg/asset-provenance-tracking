@@ -472,7 +472,7 @@ describe("Create Records/Groups Offline", async () => {
     expect(requestsFromQueue.length).toEqual(0);
 
     // Confirm the records/groups are in the fulfilled stash
-    let fulfilledKeys = JSON.parse(localStorage.getItem('gdt-stash-fulfilled'))
+    let fulfilledKeys = JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]')
     expect(fulfilledKeys.length).toEqual(4);
 
     let fulfilledRecordKey = fulfilledKeys[0];
@@ -589,6 +589,15 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
 
     // Mock fetch once to post the record after a delay (so we have time to click buttons before the record is done creating)
     const mockRecord = [{record: {blobType: 'deviceInitializer'}}];
+
+    // Mock the first two calls to connectionStatus (checking if we're online/offline) so we can add a delay to postProvenance afterwards
+    mockFetch.mockImplementationOnce(async () => {
+      return { json: () => Promise.resolve(mockRecord) }
+    })
+    mockFetch.mockImplementationOnce(async () => {
+      return { json: () => Promise.resolve(mockRecord) }
+    })
+
     mockFetch.mockImplementationOnce(async () => {
       await delay(3000);
       return {
@@ -641,7 +650,16 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
 
     // Calling worker without await so it can run in the background, the wait after is to make sure the worker has started running
     offlineQueueConsumerWorker();
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled(), { timeout: 10000, interval: 50 });
+
+    const baseUrl = useRuntimeConfig().public.baseUrl;
+    const fullUrl = baseUrl + "/provenance/queuedKey1";
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify({
+        deviceName: "Test Record",
+        description: "Record for testing offline edits buttons with worker"
+    }));
+
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith(fullUrl, {"body": formData, "method": "POST"}), { timeout: 20000, interval: 50 });
 
     // Click on all the dismiss buttons while the worker is in the process of creating our queued record
     // Click on 'Dismiss edit' button to clear that specific published edit
@@ -651,7 +669,7 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     await wrapper.find('.confirm-dismiss').trigger('click');
 
     // Test to check if 'Dismiss one edit' button is working along with confirmation button after worker started
-    expect(JSON.parse(localStorage.getItem('gdt-stash-fulfilled'))).toEqual([
+    expect(JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]')).toEqual([
       {
         key: "fulfilledKey2",
         data:{
@@ -681,7 +699,7 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     expect(localStorage.getItem('gdt-stash-failed')).toBe(null);
 
     // Wait for the worker to finish creating the queued record and confirm it wasn't lost
-    await delay(30000);
+    await delay(5000);
     const fulfilledStash = JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]');
     expect(fulfilledStash.length).toBe(1);
     expect(fulfilledStash[0]["key"]).toBe('queuedKey1');

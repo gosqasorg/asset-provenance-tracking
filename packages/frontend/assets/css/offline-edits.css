@@ -14,6 +14,10 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
+.banner {
+    margin-bottom: 27px;
+}
+
 .row {
     margin-top:32px;
 }
@@ -73,6 +77,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 .inner-p {
     font-size: 15px;
 }
+#closeOnlineBanner {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    border: 2px;
+    border-radius: 4px;
+}
 
 /* Wrap buttons once screen gets below a certain size */
 @media (max-width: 1024px) {
@@ -104,7 +115,6 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 .popup-buttons {
     width: 100%;
     order: 1;
-    padding: 
 }
 .confirm-dismiss {
     width: 100%;
