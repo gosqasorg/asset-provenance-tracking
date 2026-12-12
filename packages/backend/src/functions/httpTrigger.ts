@@ -639,10 +639,49 @@ app.timer('endpointLivenessChecker', {
     handler: endpointLivenessChecker
 })
 
+/*
+// Timer trigger to refresh usage stats every hour, and on startup.
+app.timer('refreshUsageStats', {
+    schedule: '0 0 * * * *',
+    runOnStartup: true,
+    handler: (myTimer, context) => { usageStatsCache.usageRefresh(context) },
+});
+
 
 /* ===============================================================
    ============= Section 2 of 2: API =============================
 /* =============================================================== */
+
+
+
+// Dev
+let theStatistics
+let theStatisticsUpdatedTimestamp
+
+
+
+export async function getBlobCreationTimestampsHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('getBlobCreationTimestampsHandler: Called')
+
+    context.log('getBlobCreationTimestampsHandler: attempting to get statistics')
+    let statsResponse = await usageStatsCache.getBlobCreationTimestamps(context)
+
+    context.log('getBlobCreationTimestampsHandler: Success. Got timestamps. Returning.')
+
+    return {
+        jsonBody: statsResponse.data,
+        status: statsResponse.status,
+        headers: { "Content-Type": "application/json"}
+    };
+};
+
+
+
+app.get("getBlobCreationTimestamps", {
+    authLevel: 'anonymous',
+    route: 'getBlobCreationTimestamps',
+    handler: getBlobCreationTimestampsHandler
+})
 
 /*==============  Core Utility Functions (to remain in this file)  ============*/
 
@@ -1050,6 +1089,18 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
     
 }
 
+// Headers can only hold plain ASCII text, so encoding filenames incase they have special characters
+// then decoding them on the frontend
+export function encodeAttachmentFilename(filename: string) : {fallback: string; encoded: string } {
+    const encoded = encodeURIComponent(filename); 
+
+    // some tools don't use filename* so a fallback is made where unwanted chars are replaces with an underscore
+    let fallback = filename.replace(/[^a-zA-Z0-9._-]+/g, '_') 
+    fallback = fallback.trim() || 'attachment'; // incase filename is empty
+    
+    return { fallback, encoded };
+}
+
 
 export async function getAttachment(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     const decryptedBlob = await getDecryptedBlob(request, context);
@@ -1058,13 +1109,12 @@ export async function getAttachment(request: HttpRequest, context: InvocationCon
     const { data, contentType, filename } = decryptedBlob;
     const headers = new Headers();
     headers.append("Access-Control-Allow-Headers", "Attachment-Name");
-
-    // Edge-case where image is attached to a record but not actually stored
     try {
         if (contentType) { headers.append("Content-Type", contentType); }
         if (filename) {
-            headers.append("Content-Disposition", `attachment; filename="${filename}"`);
-            headers.append("Attachment-Name", filename);
+            const { fallback, encoded } = encodeAttachmentFilename(filename);
+            headers.append("Content-Disposition", `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`);
+            headers.append("Attachment-Name", encoded);     
         }
     } catch (error) {
         return { status: 404, body: error.message };
@@ -1103,8 +1153,11 @@ export async function getStatistics(request: HttpRequest, context: InvocationCon
     const queryStats = usageStatsCache.getQueryStats();
     const totals = usageStatsCache.getTotals();
 
+    const toReturn = { ...queryStats, ...totals }
+    context.log('getStatistics: returning ' + JSON.stringify(toReturn))
+
     return {
-        jsonBody: { ...queryStats, ...totals },
+        jsonBody: toReturn,
         headers: { "Content-Type": "application/json" }
     }; 
 };
@@ -1227,7 +1280,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
         return { jsonBody: body ?? { converted: true}};
 
     } catch(error) { 
-        console.error('Returning unsuccessfully from postProvenance')
+        context.error('Returning unsuccessfully from postProvenance')
         if (error instanceof z.ZodError) {
             context.error(`postProvenance: zodError: ${error.message}`)
             context.error('createGroupHandler: returning 400')

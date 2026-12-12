@@ -1,0 +1,5 @@
+Data goes from 3 july 2023 - 30 Nov 2026
+
+Prod use falls off a cliff mid-Sept 2024.
+
+Data prior to that has been trimmed off for analysis.
