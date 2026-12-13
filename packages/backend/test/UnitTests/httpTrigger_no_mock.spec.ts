@@ -62,15 +62,30 @@ describe('httpTrigger endpoints (shallow mocks)', () => {
 
 // Test for upgradeProv
 describe('upgradeProvenanceRecordFields', () => {
-  it('should upgrade a provenance record with isPublicKey and publicKey', () => { 
-    const input = { deviceName: 'lega'}
-  
+  it('should upgrade a provenance record with isPublicKey and publicKey', () => {
+    const input = { deviceName: 'legacy group', tags: ['a'], isPublicKey: false, publicKey: 'abc123' };
+
+    const { upgradedRecord, converted } = httpTrigger.upgradeProvenanceRecordFields(input);
+
+    expect(converted).toBe(true);
+    expect(upgradedRecord).toStrictEqual({ deviceName: 'legacy group', tags: ['a'], isPublicRecord: false, publicRecord: 'abc123' });
   });
 
-  it('should upgrade a provenance record with isPublicKey and publicKey', () => { 
+  it('should upgrade a provenance record with isReportingKey and reportingKey', () => {
+    const input = { deviceName: 'older legacy group', isReportingKey: true, reportingKey: 'abc123' };
+
+    const { upgradedRecord, converted } = httpTrigger.upgradeProvenanceRecordFields(input);
+
+    expect(converted).toBe(true);
+    expect(upgradedRecord).toStrictEqual({ deviceName: 'older legacy group', isPublicRecord: true, publicRecord: 'abc123' });
   });
 
-  it('should upgrade a provenance record with isPublicKey and publicKey', () => { 
-  });
+  it('should leave a record without legacy fields unchanged', () => {
+    const input = { deviceName: 'current group', isPublicRecord: false, publicRecord: 'abc123' };
 
-})
+    const { upgradedRecord, converted } = httpTrigger.upgradeProvenanceRecordFields(input);
+    expect(converted).toBe(false);
+    expect(upgradedRecord).toStrictEqual(input);
+    
+  });
+});

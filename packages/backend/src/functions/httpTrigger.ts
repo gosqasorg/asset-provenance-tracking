@@ -367,29 +367,35 @@ async function countExistingAttachments(containerClient: ContainerClient, device
 /*=================  Endpoints  =====================*/
 
 /* ----- API Endpoints Section 1/2: Functions ----- */
+// Function to upgraded record field
 function upgradeRecordField(cloneRecord: any, legacyFields: string[], currentField: string) {
+    // Check if record has any of the legacyFields we want to upgrade. If none are found return false
     const presentFieldKeys = legacyFields.filter(k => cloneRecord.hasOwnProperty(k));
-    if (presentFieldKeys.length == 0) return false;
+    if (presentFieldKeys.length == 0) return false; 
 
+    // If the cloned Record doesn't already have the updated field, then we create it and assign it the value
     if (!cloneRecord.hasOwnProperty(currentField)) {
         cloneRecord[currentField] = cloneRecord[presentFieldKeys[0]]
     }
 
+    // Then remove the old field from the cloneRecord
     for (const k of presentFieldKeys) delete cloneRecord[k];
     return true;
 }
 
-function upgradeProvenanceRecordFields(record: any): {upgradedRecord: any, converted: boolean} {
+export function upgradeProvenanceRecordFields(record: any): {upgradedRecord: any, converted: boolean} {
     const recordClone = {...record}
     const changeIsKey = upgradeRecordField(recordClone, ["isReportingKey", "isPublicKey"], "isPublicRecord")
     const changeKey = upgradeRecordField(recordClone, ["reportingKey", "publicKey"], "publicRecord")
 
+    // Take the cloned and whether it's beeing converted or not.
     return {upgradedRecord: recordClone, converted: changeIsKey || changeKey}  // Placeholder for future implementation
 }
 
 export async function getProvenance(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     const deviceKey = decodeKey(request.params.deviceKey);
     const deviceID = await calculateDeviceID(deviceKey);
+    // Records that had legacy fields and need to be rewritten in storage once we're done reading
     const pendingUpgrades = [];
     context.log(`getProvenance`, { accountName, deviceKey: request.params.deviceKey, deviceID });
 
@@ -409,23 +415,26 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
         const parsed_json = JSON.parse(json);
         const provRecord = parsed_json as ProvenanceRecord;
 
-        // inner fix
+        // When we grab a record, we upgrade it's legacy fields to the new fields
         console.log("Grabbing Record")
         const { upgradedRecord, converted } = upgradeProvenanceRecordFields(provRecord.record);
-        records.push({ ...provRecord, record: converted ? upgradedRecord : provRecord.record, deviceID, timestamp });
+        // Always return the upgraded version to the client, even if saving it back below fails
+        records.push({ ...provRecord, record: upgradedRecord, deviceID, timestamp });
 
+        // queue the record to be saved back to storage if its converted
         if (converted) {
             console.log("record converted")
             pendingUpgrades.push({ blobName: blob.name, timestamp, attachments: provRecord.attachments, upgradedRecord})
         }
     }
 
-    //inside blob fix
     for (const pending of pendingUpgrades) {
         try {
+            // rebuild the prov object with the same shape
             const upgradedProv = {record: pending.upgradedRecord, attachments: pending.attachments}
             const data = new TextEncoder().encode(JSON.stringify(upgradedProv));
 
+            // upload the upgraded record as a new blob.
             await upload(containerClient, deviceKey, data, "prov", "application/json", pending.timestamp, undefined);
 
             // delete the old blob after successfully uploading the new one

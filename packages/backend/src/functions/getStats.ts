@@ -5,11 +5,6 @@ const appRegistrationId = process.env["AZURE_CLIENT_ID"];
 const secretValue = process.env["AZURE_CLIENT_SECRET"];
 const workspaceId = process.env["AZURE_WORKSPACE_ID"];
 
-console.log(`directoryId: ${directoryId}`)
-console.error(`appRegistrationId: ${appRegistrationId}`)
-console.error(`secretValue: ${secretValue}`)
-console.error(`workspaceId: ${workspaceId}`)
-
 if(![directoryId, appRegistrationId, secretValue, workspaceId].every(Boolean)) {
     console.error('getStats Error: credentials not set: '
      + `directoryId: ${directoryId}`
