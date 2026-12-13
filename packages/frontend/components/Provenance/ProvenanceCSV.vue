@@ -29,7 +29,7 @@ export default {
                 }
 
                 // Create CSV header
-                let csvContent = 'Timestamp,Device Key,Device Name,Device Url,Description,Tags,Public Key,Attachment File\n';
+                let csvContent = 'Timestamp,Device Key,Device Name,Device Url,Description,Tags,Public Record,Attachment File\n';
 
                 for (const provenanceItem of provenanceData) {
                     // Format timestamp in UTC with both local and UTC time
@@ -50,8 +50,8 @@ export default {
                     console.log("replaced tags = ",tags);
                     const formattedTags = `[${tags}]`;
 
-                    //Get public key
-                    const publicKey = provenanceItem.record?.publicKey?.replace(/"/g, '""') || '';
+                    //Get public record
+                    const publicRecord = provenanceItem.record?.publicRecord?.replace(/"/g, '""') || '';
 
                     // Get attachment filename
                     const baseUrl = useRuntimeConfig().public.baseUrl;
@@ -73,7 +73,7 @@ export default {
                     const deviceKey = this.recordKey;
 
                     // Concatenate relevant data for csv file
-                    csvContent += `"${timestamp}","${deviceKey}","${deviceName}","${deviceUrl}","${description}",${formattedTags},"${publicKey}","${stringifyAttachmentName}"\n`;
+                    csvContent += `"${timestamp}","${deviceKey}","${deviceName}","${deviceUrl}","${description}",${formattedTags},"${publicRecord}","${stringifyAttachmentName}"\n`;
                 }
 
                 // Create and trigger download
