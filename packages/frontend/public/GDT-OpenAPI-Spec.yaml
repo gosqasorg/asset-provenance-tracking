@@ -272,7 +272,7 @@ paths:
             const data = await response.json()
             const groupKey = data.groupUrl.split('/').pop();
 
-            // 2. Call the recall function to send recalled record to all the children and grandchildren
+            // 2. Call the recall function to send recalled record to the group and all of its children
             // (the new record entry reads "Recalled"; the description is sent to email subscribers)
             const updateFormData = new FormData();
             updateFormData.append("provenanceRecord", JSON.stringify({ description: "Recall: defective batch, do not use", tags: [] }))
