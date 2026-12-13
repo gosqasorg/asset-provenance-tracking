@@ -266,7 +266,7 @@ export function validateRecordJSON(json: any, context) {
         children_key: z.union([z.string(), z.array(z.string())]),
         children_name: z.array(z.string()).optional(),  // Only groups may have children name
         hasParent: z.boolean().optional(),
-        isPublicKey: z.boolean().optional()
+        isPublicRecord: z.boolean().optional()
     });
 
     try {
@@ -795,30 +795,6 @@ export function errorHandler(functionName, error, context) {
     jsonBody: { error: message }
   }
 }
-// async function countExistingAttachments(containerClient: ContainerClient, deviceID: string, deviceKey: Uint8Array<ArrayBuffer>, limit: number = MAX_ATTACHMENTS_LIMIT): Promise<number> {
-
-//     let count = 0;
-
-//     for await (const blob of containerClient.listBlobsFlat({ prefix: `prov/${deviceID}` })) {
-//         const blobClient = containerClient.getBlockBlobClient(blob.name);
-        
-//         try {
-//             const { data } = await decryptBlob(blobClient, deviceKey);
-//             const json = new TextDecoder().decode(data);
-//             const prov = JSON.parse(json) as { attachments?: string[] };
-            
-//             if (Array.isArray(prov.attachments)) {
-//                 count += prov.attachments.length;
-//                 if (count >= limit) {
-//                     return count; 
-//                 }
-//             }
-//         } catch {
-//             continue;
-//         }
-//     }
-//     return count;
-// }
 
 /*=================  Endpoints  =====================*/
 
@@ -880,7 +856,7 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
             await upgradeProvenance(containerClient, deviceKey, context);
         }
 
-    const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number }>();
+        const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number }>();
         for await (const blob of containerClient.listBlobsFlat({ prefix: `prov/${deviceID}` })) {
             const blobClient = containerClient.getBlockBlobClient(blob.name);
             let data: Uint8Array<ArrayBuffer>;
@@ -925,7 +901,7 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
                 const data = new TextEncoder().encode(JSON.stringify(upgradedProv));
 
                 // upload the upgraded record as a new blob.
-                await upload(containerClient, deviceKey, data, "prov", "application/json", pending.timestamp, undefined);
+                await upload(containerClient, deviceKey, data, "prov", "application/json", pending.timestamp, undefined, context);
 
                 // delete the old blob after successfully uploading the new one
                 await containerClient.getBlockBlobClient(pending.blobName).delete();
@@ -957,6 +933,90 @@ export function encodeAttachmentFilename(filename: string) : {fallback: string; 
     
     return { fallback, encoded };
 
+}
+
+export async function getAttachment(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    const decryptedBlob = await getDecryptedBlob(request, context);
+    if (!decryptedBlob) { return { status: 404 } }
+
+    const { data, contentType, filename } = decryptedBlob;
+    const headers = new Headers();
+    headers.append("Access-Control-Allow-Headers", "Attachment-Name");
+    try {
+        if (contentType) { headers.append("Content-Type", contentType); }
+        if (filename) {
+            const { fallback, encoded } = encodeAttachmentFilename(filename);
+            headers.append("Content-Disposition", `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`);
+            headers.append("Attachment-Name", encoded);     
+        }
+    } catch (error) {
+        return { status: 404, body: error.message };
+    }
+
+    return { body: data, headers };
+};
+
+export async function getAttachmentName(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    const decryptedBlob = await getDecryptedBlob(request, context);
+    if (!decryptedBlob) { return { status: 404 } }
+
+    const { filename } = decryptedBlob;
+    return { body: filename };
+};
+
+export async function getNewDeviceKey(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    try{
+        const key = await makeEncodedDeviceKey();
+        return {
+            status: 200, 
+            body: key,  //makeEncodedDeviceKey(),
+            headers: { "Content-Type": "text/plain" }
+        }
+    } catch(error) {
+        context.error('getNewDeviceKey: Failed to create a new key', error.message)
+        return {
+            status: 500,
+            body: "",
+            headers: { "Content-Type": "text/plain" }
+        }
+    }
+}
+
+export async function getStatistics(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    const queryStats = usageStatsCache.getQueryStats();
+    const totals = usageStatsCache.getTotals();
+
+    const toReturn = { ...queryStats, ...totals }
+    context.log('getStatistics: returning ' + JSON.stringify(toReturn))
+
+    return {
+        jsonBody: toReturn,
+        headers: { "Content-Type": "application/json" }
+    }; 
+};
+
+async function getBrowserStats(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Entering getBrowserStats')
+    try {
+        const rows = usageStatsCache.getBrowserStats();
+        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json' } };
+    } catch (error) {
+        context.log("getBrowserStats error:", error);
+        return { body: "Error fetching browser stats", status: 500 }
+    }
+}
+ 
+export async function getVersion(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    // This is a simple function that returns the version of the server.
+    return { 
+        jsonBody: VERSION_INFO,
+        headers: { "Content-Type": "application/json" }
+    };
+}
+
+async function getConnectionStatus(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    // This is a simple function that will return undefined if we're offline and 200 otherwise
+    return { status: 200 };
 }
 
 // --- POSTS --- //
@@ -1071,175 +1131,6 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
     }
 }
 
-
-
-async function notifySubscribersHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    await containerClient.createIfNotExists();
-    const formData = await request.formData();
-
-    try {
-        return await notifySubscribers(containerClient, calculateDeviceID, request.params.deviceKey, formData, context);
-    } catch(error) {
-        return {
-            status: error.statusCode || 500,
-            jsonBody: {
-                error: 'Failed to send email'
-            }
-        }
-    }
-}
-
-async function upgradeProvenance(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    const deviceKey = decodeKey(request.params.deviceKey);
-    const body = await convertLegacyProvenance(containerClient, deviceKey);
-    return { jsonBody: body ?? { "already-converted": true} };
-}
-
-
-export async function getAttachment(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    const decryptedBlob = await getDecryptedBlob(request, context);
-    if (!decryptedBlob) { return { status: 404 } }
-
-    const { data, contentType, filename } = decryptedBlob;
-    const headers = new Headers();
-    headers.append("Access-Control-Allow-Headers", "Attachment-Name");
-    try {
-        if (contentType) { headers.append("Content-Type", contentType); }
-        if (filename) {
-            const { fallback, encoded } = encodeAttachmentFilename(filename);
-            headers.append("Content-Disposition", `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`);
-            headers.append("Attachment-Name", encoded);     
-        }
-    } catch (error) {
-        return { status: 404, body: error.message };
-    }
-
-    return { body: data, headers };
-};
-
-export async function getAttachmentName(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    const decryptedBlob = await getDecryptedBlob(request, context);
-    if (!decryptedBlob) { return { status: 404 } }
-
-    const { filename } = decryptedBlob;
-    return { body: filename };
-};
-
-export async function getNewDeviceKey(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    try{
-        const key = await makeEncodedDeviceKey();
-        return {
-            status: 200, 
-            body: key,  //makeEncodedDeviceKey(),
-            headers: { "Content-Type": "text/plain" }
-        }
-    } catch(error) {
-        context.error('getNewDeviceKey: Failed to create a new key', error.message)
-        return {
-            status: 500,
-            body: "",
-            headers: { "Content-Type": "text/plain" }
-        }
-    }
-}
-
-export async function getStatistics(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    const queryStats = usageStatsCache.getQueryStats();
-    const totals = usageStatsCache.getTotals();
-
-    const toReturn = { ...queryStats, ...totals }
-    context.log('getStatistics: returning ' + JSON.stringify(toReturn))
-
-    return {
-        jsonBody: toReturn,
-        headers: { "Content-Type": "application/json" }
-    }; 
-};
-
-async function getBrowserStats(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    context.log('Entering getBrowserStats')
-    try {
-        const rows = usageStatsCache.getBrowserStats();
-        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json' } };
-    } catch (error) {
-        context.log("getBrowserStats error:", error);
-        return { body: "Error fetching browser stats", status: 500 }
-    }
-}
- 
-export async function getVersion(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    // This is a simple function that returns the version of the server.
-    return { 
-        jsonBody: VERSION_INFO,
-        headers: { "Content-Type": "application/json" }
-    };
-}
-
-export async function getNewDeviceKey(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    try{
-        const key = await makeEncodedDeviceKey();
-        return {
-            status: 200, 
-            body: key,  //makeEncodedDeviceKey(),
-            headers: { "Content-Type": "text/plain" }
-        }
-    } catch(error) {
-        console.error('getNewDeviceKey: Failed to create a new key', error.message)
-        return {
-            status: 500,
-            body: "",
-            headers: { "Content-Type": "text/plain" }
-        }
-    }
-}
-
-export function validateRecordJSON(json: any) {
-    // Records/Groups require children_key, hasParent, deviceName, and description
-    const Valid = z.object({
-        blobType: z.string().optional(),
-        children_key: z.union([z.string(), z.array(z.string())]),
-        children_name: z.array(z.string()).optional(),
-        description: z.string(),
-        deviceName: z.string(),
-        hasParent: z.boolean(),
-        isPublicKey: z.boolean().optional(),
-        tags: z.array(z.string()).optional(),
-    });
-
-    try {
-        Valid.parse(json);
-        return true;
-    } catch (e) {
-        console.error("Format of JSON provided was invalid.")
-        console.error(JSON.stringify(json))
-        console.error(e.cause)
-        console.error(e.message)
-        return false;
-    }
-}
-
-export function validateEntryJSON(json: any) {
-    // Record entries only have blobType, description, childrenkeys, and tags (none required)
-    const Valid = z.object({
-        blobType: z.string().optional(),
-        description: z.string().optional(),
-        children_key: z.union([z.string(), z.array(z.string())]).optional(),
-        tags: z.array(z.string()).optional(),
-    });
-
-    try {
-        Valid.parse(json);
-        return true;
-    } catch (e) {
-        console.log("Format of JSON provided was invalid.")
-        return false;
-    }
-}
-
-export function deduplicateKeys(keys: string[]): string[] {
-    return Array.from(new Set(keys))
-}
-
 // Send to All Children: Send new record's tags and description to all children
 export async function notifyChildren(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     /*
@@ -1270,7 +1161,6 @@ export async function notifyChildren(request: HttpRequest, context: InvocationCo
                 let getKey = await fetch(`${baseUrl}${key}`);
                 const keyProvenance = await getKey.json();
 
-            // TODO: ANOTHER PLACE WHERE ISPUBLICRECORD IS CHECKED,
                 // Make sure key is NOT a public record (public records do not have the ability to recieve records from the group)
                 if (!keyProvenance[0].record.isPublicRecord) {
                     let uniqueChildKeys = deduplicateKeys(keyProvenance[0].record.children_key);
@@ -1375,7 +1265,6 @@ export async function recall(request: HttpRequest, context: InvocationContext): 
                 let getKey = await fetch(`${baseUrl}${key}`);
                 const keyProvenance = await getKey.json();
 
-                // TODO: THIS IS WHERE ISPUBLICRECORD IS CHECKED,
                 // Make sure key is NOT a public record (public records do not have the ability to recall)
                 if (!keyProvenance[0].record.isPublicRecord) {
 
@@ -2031,18 +1920,6 @@ const GroupCreationOrderSchema = z.object({
 export async function createGroupHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     context.log('Entering createGroupHandler')
 
-    const GroupCreationOrderSchema = z.object({
-        deviceName: z.string(),
-        description: z.string(),
-        tags: z.array(z.string()).optional(),
-        publicKey: z.string().optional(),
-        number_of_children: z.number().optional(),
-        hasPublicKey: z.boolean().optional(),
-        custom_record_titles: z.array(z.string()).optional(),
-        children_name: z.array(z.string()).optional(),
-        create_public_key: z.boolean().optional()
-    });  
-    
     try{
         context.error(request.headers.get('content-type')) // dev
         const attachments: NamedBlob[] = [];
@@ -2233,17 +2110,6 @@ const RecordCreationOrderSchema = z.object({
 
 export async function createRecordHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     context.log('Entering createRecordHandler')
-
-    const RecordCreationOrderSchema = z.object({
-        blobType: z.string().optional(),
-        deviceName: z.string(),
-        description: z.string(),
-        children_key: z.union([z.string(), z.array(z.string())]),
-        children_name: z.array(z.string()).optional(),
-        hasParent: z.boolean().optional(),
-        isPublicKey: z.boolean().optional(),
-        tags: z.array(z.string()).optional(),
-    });
 
     try{
         const formData = await request.formData();
