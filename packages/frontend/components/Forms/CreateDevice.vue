@@ -28,7 +28,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         <div>
             <input type="text" class="form-control" v-model="name" required placeholder="Record Title" maxlength="500" @keydown.enter.prevent>  
             <textarea id="record-description" v-model="description" required placeholder="Record Description" maxlength="5000" rows="3"></textarea>
-            <div style="display: block;">
+            <div v-if="!offline" style="display: block;">
                 <h4 class="mt-3 mb-3">Record Image (optional)</h4>
                 <input type="file" class="form-control" accept="*" @change="onFileChange" capture="environment" multiple />
             </div>
@@ -39,7 +39,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             <!-- Subscribe to tag notifications -->
             <div v-if="onDev">
                 <div class="my-3">
-                    <h4>
+                    <h4 v-if="!offline">
                         <input v-model="notifyTags" type="checkbox" class="form-check-input"/> Receive email notifications for specified tags
                     </h4>
 
@@ -62,10 +62,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 
             <!-- Volunteer Feedback Email -->
             <div class="my-3">
-                <h4>
+                <h4 v-if="!offline">
                     <input v-model="isChecked" type="checkbox" @keydown.enter.prevent class="form-check-input" id="notify-all"/> I'm open to providing feedback on my experience with GDT
                 </h4>
-                <div v-if="isChecked">
+                <div id="feedback-email-input" v-if="isChecked">
                     <!-- TODO: API call function -->
                     <input
                         type="text"
@@ -133,6 +133,12 @@ import { useRuntimeConfig } from '#app';
 
 //TODO: add const for max limit of notification subscriptions
 export default {
+    props: {
+        offline: {
+            type: Boolean,
+            default: false
+        },
+    },
     data() {
         const config = useRuntimeConfig()
         return {
@@ -163,11 +169,11 @@ export default {
 
         // Only fill in stashed information if we redirected from the offline edits page
         if (isGroup === "false" && JSON.stringify(this.stashedRecord) !== '{}' && previousUrl === "/offline-edits") {
-            this.isPublicRecord = this.stashedRecord.isPublicRecord
-            this.hasParent = this.stashedRecord.hasParent
+            this.isPublicRecord = this.stashedRecord["data"].isPublicRecord
+            this.hasParent = this.stashedRecord["data"].hasParent
             this.deviceKey = sessionStorage.getItem("gdt-redirect-key") || '';
-            this.name = this.stashedRecord.deviceName
-            this.description = this.stashedRecord.description
+            this.name = this.stashedRecord["data"].deviceName
+            this.description = this.stashedRecord["data"].description
         }
     },
     computed: {
@@ -245,7 +251,7 @@ export default {
                 if (!validateKey(this.deviceKey)) {
                     this.deviceKey = await makeEncodedDeviceKey();
                 }
-                const response = await postProvenance(this.deviceKey, {
+                const record = {
                     blobType: 'deviceInitializer',
                     deviceName: this.name,
                     description: this.description,
@@ -253,7 +259,8 @@ export default {
                     children_key: '',
                     hasParent: this.hasParent,
                     isPublicRecord: this.isPublicRecord,
-                }, this.pictures || []);
+                }
+                const response = await postProvenance(this.deviceKey, record, this.pictures || []);
 
                 if (response && this.isChecked && this.textInput) {
                     await postEmail(this.textInput);
@@ -266,8 +273,8 @@ export default {
                 let isGroup = sessionStorage.getItem("gdt-redirect-isGroup");
 
                 if (isGroup == "false" && JSON.stringify(this.stashedRecord) !== '{}' && previousUrl === "/offline-edits") {
-                    stashOfflineRequest(this.deviceKey, "gdt-stash-fulfilled");
-                    removeOfflineRequest(this.deviceKey, "gdt-stash-failed");
+                    stashOfflineRequest(this.deviceKey, "gdt-stash-fulfilled", record);
+                    removeOfflineRequest(this.stashedRecord, "gdt-stash-failed");
                 }
 
                 this.$snackbar.add({
@@ -303,8 +310,13 @@ export default {
                     text: errorMessage
                 });
 
-                // If we're online return to the /gdt page
-                EventBus.emit('isLoading');
+                if (errorMessage.includes("Status 202")) {
+                    // If we're offline go the history page in offline mode
+                    await this.$router.push({ path: `/record/${this.deviceKey}` });
+                } else {
+                    // If we're online return to the /gdt page
+                    EventBus.emit('isLoading');
+                }
             } finally {
                 this.isSubmitting = false;
             }

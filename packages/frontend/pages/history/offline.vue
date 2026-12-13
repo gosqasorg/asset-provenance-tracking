@@ -19,7 +19,15 @@ their items while offline.
 -->
 
 <script setup lang="ts">
+import { detectOffline } from '~/composables/detectOffline.js';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs';
+
     const route = useRoute()
+    let offline = ref(false);
+    
+    if (offlineModeFeatureFlag) {
+        offline = detectOffline();
+    }
 </script>
 
 <template>
@@ -60,7 +68,7 @@ their items while offline.
                 <input type="text" class="form-control" v-model="recordKey" required placeholder="Record Key" maxlength="500" @keydown.enter.prevent>  
                 <textarea id="provenance-description" v-model="description"
                     placeholder="Description" maxlength="5000" rows="3"></textarea>
-                <div>
+                <div v-if="!offline">
                     <h5>Image (optional)</h5>
                     <input type="file" class="form-control" accept="*" @change="onFileChange" capture="environment"
                         multiple />
@@ -110,7 +118,7 @@ their items while offline.
 </template>
 
 <script lang="ts">
-import { postProvenance, displayOfflineBanner, displayOnlineBanner, stashOfflineRequest, removeOfflineRequest, offlineModeFeatureFlag } from '~/services/azureFuncs';
+import { postProvenance, displayOfflineBanner, displayOnlineBanner, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
 import { EventBus } from '~/utils/event-bus';
 import { validateFileSize } from '~/utils/fileSizeValidation';
 import jsQR from 'jsqr';
@@ -130,7 +138,7 @@ data() {
         recordKey: "",
         pictures: [] as File[] | null,
         tags: [] as string[],
-        stashedRecord: JSON.parse(sessionStorage.getItem("gdt-redirect-record") || '{}'),
+        stashedRequest: JSON.parse(sessionStorage.getItem("gdt-redirect-record") || '{}'),
 	}
 },
 computed: {
@@ -153,7 +161,7 @@ computed: {
 },
 async mounted() {
 	try {
-        // If we're redirecting from a banner get key from query params
+        // If we're redirecting from a differnet page get the key from query params
         const route = useRoute();
         this.recordKey = route.query.key as string;
 
@@ -161,9 +169,9 @@ async mounted() {
         let isGroup = sessionStorage.getItem("gdt-redirect-isGroup");
         const previousUrl = window.history.state.back;
 
-        if (isGroup === "false" && JSON.stringify(this.stashedRecord) !== '{}' && previousUrl === "/offline-edits") {
+        if (isGroup === "false" && JSON.stringify(this.stashedRequest) !== '{}' && previousUrl === "/offline-edits") {
             this.recordKey = sessionStorage.getItem("gdt-redirect-key") || '';
-            this.description = this.stashedRecord.description;
+            this.description = this.stashedRequest["data"].description;
         }
 
         EventBus.on('feedRefresh', this.refreshFeed);
@@ -254,9 +262,9 @@ methods: {
             // Note: If we're offline postProvenance will throw an error, and this code will not be reached
             let key = sessionStorage.getItem("gdt-redirect-key") || '';
 
-            if (JSON.stringify(this.stashedRecord) !== '{}' && this.recordKey == key) {
-                stashOfflineRequest(this.recordKey, "gdt-stash-fulfilled");
-                removeOfflineRequest(this.recordKey, "gdt-stash-failed");
+            if (JSON.stringify(this.stashedRequest) !== '{}' && this.recordKey == key) {
+                stashOfflineRequest(this.recordKey, "gdt-stash-fulfilled", record);
+                removeOfflineRequest(this.stashedRequest, "gdt-stash-failed");
             }
 
         } catch (error) {
@@ -282,7 +290,7 @@ methods: {
         }
 
         // If we were redirected to this page then remove the stashed record
-        if (JSON.stringify(this.stashedRecord) !== '{}') {
+        if (JSON.stringify(this.stashedRequest) !== '{}') {
             sessionStorage.removeItem("gdt-redirect-record");
             sessionStorage.removeItem("gdt-redirect-isGroup");
             sessionStorage.removeItem("gdt-redirect-key");

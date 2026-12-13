@@ -6,16 +6,15 @@
       "isEnabled": true
     },
     "logLevel": {
-      "default": "Error",
-      "Host.Aggregator": "Warning",
-      "Host.Results": "Warning",
-      "Function": "Warning",
-      "Host.Function.Console": "Warning"
+      "default": "Trace",
+      "Host.Aggregator": "Trace",
+      "Host.Results": "Trace",
+      "Function": "Trace",
+      "Host.Function.Console": "Trace"
     },
     "applicationInsights": {
       "samplingSettings": {
-        "isEnabled": true,
-        "maxTelemetryItemsPerSecond" : 20
+        "isEnabled": false
       }
     }
   },

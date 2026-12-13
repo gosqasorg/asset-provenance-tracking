@@ -1,8 +1,10 @@
+#!/usr/bin/env npx tsx
+
 import "dotenv/config";
 import { writeFileSync, appendFileSync } from "fs";
 
 // added file output for when file is run, instead of just console logging
-const outputFile = "log_traces.txt";
+const outputFile = "user_agent.txt";
 writeFileSync(outputFile, "");
 
 function log(line: string): void {
@@ -47,17 +49,32 @@ async function runQuery(label: string, query: string): Promise<void> {
     log(JSON.stringify(await result.json(), null, 2));
 }
 
-await runQuery(
-    "Recent Traces",
-    "AppTraces | where TimeGenerated > ago(7d) | order by TimeGenerated desc | limit 20"
-);
+// await runQuery(
+//     "properties sample",
+//     `AppRequests | project Properties | take 20`
+// );
 
-await runQuery(
-    "Traces by Severity",
-    "AppTraces | where TimeGenerated > ago(7d) | summarize count() by SeverityLevel | order by count_ desc"
-);
+// await runQuery(
+//     "user agent sample",
+//     `AppRequests | where Properties contains "user_agent" | project Properties | take 5` 
+// );
 
+// await runQuery(
+//     "Unique Agents",
+//     `AppRequests | extend ua = tostring(parse_json(Properties)["user_agent.original"]) | summarize count() by ua | order by count_ desc`
+// );
+
+// When I look at the unique agents, I see a lot of different user agents that are bots, browsers, and other types of clients. 
+// To make it easier to analyze, I can categorize them into groups like "Bot", "
+// Add display a chart seperately for automated requests, bots etc
+// Edge", "Chrome", "Firefox", "Safari", "DuckDuckGo" were the browsers I saw in the unique agents
 await runQuery(
-    "Traces by Function",
-    "AppTraces | where TimeGenerated > ago(7d) | summarize count() by OperationName | order by count_ desc"
+    "User agents sample",
+`AppRequests
+| extend ua = tostring(parse_json(Properties)["user_agent.original"])
+| extend UserBrowsers = case(
+    ua contains "python" or ua contains "Python", "Python",
+)
+| summarize count() by bin(TimeGenerated, 1h), UserBrowsers
+| order by TimeGenerated asc, count_ desc`
 );

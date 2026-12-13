@@ -21,20 +21,27 @@ their items.
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
+import { detectOffline } from '~/composables/detectOffline.js';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs'
 
 const route = useRoute();
 const recordKey = route.params.deviceKey as string;
 const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}`;
+
+let offline = ref(false);
+if (offlineModeFeatureFlag){
+	offline = detectOffline();
+}
 </script>
 
 <template>
 <!-- This link is for the icon in mobile dropdown menu -->
 <link rel="stylesheet" href="/font-awesome/css/font-awesome.min.css">
 <div v-if="isLoading">
-	<p class="text-center pb-5 pt-5">Loading record(s)...</p>
+	<p class="text-center pb-5 pt-5 lightDarkResponsiveText">Loading record(s)...</p>
 </div>
 <div v-else-if="isCreating">
-	<p class="text-center pb-5 pt-5">Creating record(s)...</p>
+	<p class="text-center pb-5 pt-5 lightDarkResponsiveText">Creating record(s)...</p>
 </div>
 <div v-else-if="recordKeyFound">
 	<div class="deviceKey-history">
@@ -133,13 +140,15 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 			</section>
 
             <div class="action-buttons">
-	        	<button class="btn notif-btn" data-bs-toggle="modal" data-bs-target="#notifModal">Get email notifications</button>
+	        	<button v-if="!offline" class="btn notif-btn" data-bs-toggle="modal" data-bs-target="#notifModal">Get email notifications</button>
 
 				<ProvenanceDownloadDropdown
 					:downloadQRCodeMethod="downloadQRCode"
 					:downloadQRCodeWithTextMethod="downloadQRCodeWithText"
 					:showWithTextMethod="showWithText"
-					:resetToDefaultMethod="resetToDefaultImage">
+					:resetToDefaultMethod="resetToDefaultImage"
+					:font-size="20"
+					:height="66">
 				</ProvenanceDownloadDropdown>
 
 
@@ -169,7 +178,7 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
               <ProvenanceFeed :recordKey="_recordKey" :provenance="deviceCreationRecord" />
             </section>
             <section id="create-record">
-              <ProvenanceCreateRecord :deviceRecord="deviceRecord" :recordKey="_recordKey" :hasRecalledRecord="hasRecalledRecord" />
+              <ProvenanceCreateRecord :deviceRecord="deviceRecord" :recordKey="_recordKey" :hasRecalledRecord="hasRecalledRecord" :offline="offline" />
             </section>
 
 			<section id="child-keys">
@@ -190,15 +199,15 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 				<div> <a :href="`/history/${deviceRecord?.publicRecord}`">{{ deviceRecord?.publicRecord }}</a></div>
 			</div>
 			<div v-if="(childKeys?.length > 0) || hasPublicRecord">
-				<div> Child Keys:
+				<div style="margin-bottom: 27px;"> Child Keys:
 				<div>
 					<KeyList v-bind:keys="childKeys" />
 				</div>
 				</div>
-				<CsvFile :recordKey="_recordKey"></CsvFile>
+				<CsvFile v-if="!offline" :recordKey="_recordKey"></CsvFile>
 			</div>
 			
-			<ProvenanceCSV :recordKey="_recordKey"></ProvenanceCSV>
+			<ProvenanceCSV v-if="!offline" :recordKey="_recordKey"></ProvenanceCSV>
 			</section>
 
 		</div>
@@ -215,7 +224,7 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 </template>
 
 <script lang="ts">
-import { getProvenance, displayOnlineBanner, displayOfflineBanner, offlineModeFeatureFlag } from '~/services/azureFuncs';
+import { getProvenance, displayOnlineBanner, displayOfflineBanner } from '~/services/azureFuncs';
 import { ref } from 'vue'
 import KeyList from '~/components/KeyList.vue';
 import Banner from '~/components/Banner.vue';
@@ -746,6 +755,10 @@ a:visited {
 }
 
 /* Dark mode version*/
+lightDarkResponsiveText {
+	color: #FFFFFF;
+}
+
 @media (prefers-color-scheme: dark) {
 body {
 	background-color: #1E2019 !important;
@@ -861,6 +874,10 @@ h1 {
 }
 
 /* Light mode version*/
+lightDarkResponsiveText {
+	color: #4E3681;
+}
+
 @media (prefers-color-scheme: light) {
 .deviceKey-history {
 	background-color: #FFFFFF;

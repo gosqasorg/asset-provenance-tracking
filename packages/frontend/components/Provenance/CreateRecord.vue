@@ -27,11 +27,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         <div>
             <textarea id="provenance-description" v-model="description"
                 placeholder="Description" maxlength="5000" rows="3"></textarea>
-            <div v-if="recordIsGroup">
+            <div v-if="recordIsGroup && !offline">
                 <input type="text" class="form-control" name="children-key" id="children-key" v-model="childKeyText"
                     placeholder="Add Children by Key (optional, comma separated list)" />
             </div>
-            <div v-if="!isChild">
+            <div v-if="!isChild && !offline">
                 <input type="text" class="form-control" name="container-key" id="container-key" v-model="groupKey"
                     placeholder="Add to Group (key, optional)" />
             </div>
@@ -41,7 +41,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                     {{ childkey1 }}{{ index !== newChildKeys.length - 1 && childkey1.endsWith(',') ? ' ' : '' }}
                 </span>
             </div>
-            <div>
+            <div v-if="!offline">
                 <h5>Image (optional)</h5>
                 <input type="file" class="form-control" accept="*" @change="onFileChange" capture="environment"
                     multiple />
@@ -54,19 +54,19 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 </span>
             </div>
             
-            <h4 class="p-1 mt-3" v-if="recordIsGroup">
+            <h4 class="p-1 mt-3" v-if="recordIsGroup && !offline">
                 <input type="checkbox" class="form-check-input" id="send-to-all-children" v-model="sendToAllChildren"/> 
                     Send to all Children
             </h4>
 
-            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecord">
+            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecord && !offline">
                 <input type="checkbox" class="form-check-input" id="recall-all" v-model="recallAll"/>
                     Recall all children
             </h4>
 
             <!-- Subscribe to notifications -->
             <div v-if="onDev">
-                <h4 class="p-1 mt-0">
+                <h4 v-if="!offline" class="p-1 mt-0">
                     <input type="checkbox" class="form-check-input" v-model="notify"/> Receive email notifications for this record
                 </h4>
 
@@ -83,7 +83,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 </div>
 
                 <!-- Subscribe to tag notifications -->
-                <h4 class="p-1 my-0">
+                <h4 v-if="!offline" class="p-1 my-0">
                     <input v-model="notifyTags" type="checkbox" class="form-check-input"/> Receive email notifications for specified tags
                 </h4>
 
@@ -171,7 +171,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  </template>
 
  <script lang="ts">
- import { postProvenance, getProvenance, displayOfflineBanner, displayOnlineBanner, postNotificationEmail, notifySubscribers } from '~/services/azureFuncs';
+ import { postProvenance, getProvenance, displayOfflineBanner, displayOnlineBanner, postNotificationEmail, notifySubscribers, subscribeGroupToChildren, stashOfflineRequest } from '~/services/azureFuncs';
  import { EventBus } from '~/utils/event-bus';
  import { addChildKeys, addToGroup, notifyChildren, recallChildren } from '~/utils/descendantList';
  import { validateKey } from '~/utils/keyFuncs';
@@ -218,6 +218,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             type: Boolean,
             default: false,
             required: false,
+        },
+        offline: {
+            type: Boolean,
+            default: false
         }
     },
     computed: {
@@ -366,6 +370,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             EventBus.emit('isCreating');
 
             // Define the new record to post
+            if (this.childKeyText.length > 0) { this.newChildKeys = this.childKeyText.split(',').map(childKey => childKey.trim()) };
+
             const record = {
                 blobType: 'deviceRecord',
                 description: this.description,
@@ -396,6 +402,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                     try {
                         console.log("Adding to group...", this.groupKey);
                         await addToGroup(this.recordKey, this.groupKey, records, this.pictures || []);
+                        await subscribeGroupToChildren(this.groupKey, this.recordKey, this.tags);
                     } catch (error) {
                         console.error('Error adding to group:', error);
                         this.$snackbar.add({
@@ -414,7 +421,6 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             // The record already is a group - add the child keys.
             try {
                 if (this.childKeyText.length > 0) {
-                    this.newChildKeys = this.childKeyText.split(',').map(childKey => childKey.trim());
                     for (const childKey of this.newChildKeys) {
                         if (!validateKey(childKey)) {
                             this.$snackbar.add({
@@ -428,6 +434,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 
                     if (this.newChildKeys.length > 0) {
                         await addChildKeys(this.recordKey, records, this.newChildKeys, []);
+
+                        for (const childKey of this.newChildKeys) {
+                            await subscribeGroupToChildren(this.recordKey, childKey, []);
+                        }
                     } else {
                         this.$snackbar.add({
                             type: 'warning',
@@ -504,17 +514,18 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 
             } catch (error) {
                 // Remove the leading "Error:" text
-                let errorMessage;
-                if (error instanceof Error) {
-                    errorMessage = error.message;
-                } else {
-                    errorMessage = error;
-                }
+                const errorMessage = error instanceof Error ? error.message : error;
 
                 console.log(error)
                 console.log(errorMessage)
 
-                if (typeof errorMessage == "string" && errorMessage.includes('high volume of requests')) {
+                if (error && error.toString().includes("202")) {
+                    stashOfflineRequest(this.recordKey, "gdt-stash-queued", record);
+                    this.$snackbar.add({
+                        type: 'success',
+                        text: `Status 202: User is offline but the record has been stashed`
+                    });
+                } else if (typeof errorMessage == "string" && errorMessage.includes('high volume of requests')) {
                     this.$snackbar.add({
                         type: 'error',
                         text: `Error sending email: ${errorMessage}`
