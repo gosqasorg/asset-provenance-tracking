@@ -420,10 +420,49 @@ app.timer('livenessChecker', {
     handler: livenessChecker,
 })
 
+/*
+// Timer trigger to refresh usage stats every hour, and on startup.
+app.timer('refreshUsageStats', {
+    schedule: '0 0 * * * *',
+    runOnStartup: true,
+    handler: (myTimer, context) => { usageStatsCache.usageRefresh(context) },
+});
+
 
 /* ===============================================================
    ============= Section 2 of 2: API =============================
 /* =============================================================== */
+
+
+
+// Dev
+let theStatistics
+let theStatisticsUpdatedTimestamp
+
+
+
+export async function getBlobCreationTimestampsHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('getBlobCreationTimestampsHandler: Called')
+
+    context.log('getBlobCreationTimestampsHandler: attempting to get statistics')
+    let statsResponse = await usageStatsCache.getBlobCreationTimestamps(context)
+
+    context.log('getBlobCreationTimestampsHandler: Success. Got timestamps. Returning.')
+
+    return {
+        jsonBody: statsResponse.data,
+        status: statsResponse.status,
+        headers: { "Content-Type": "application/json"}
+    };
+};
+
+
+
+app.get("getBlobCreationTimestamps", {
+    authLevel: 'anonymous',
+    route: 'getBlobCreationTimestamps',
+    handler: getBlobCreationTimestampsHandler
+})
 
 /*==============  Core Utility Functions (to remain in this file)  ============*/
 
@@ -889,8 +928,11 @@ export async function getStatistics(request: HttpRequest, context: InvocationCon
     const queryStats = usageStatsCache.getQueryStats();
     const totals = usageStatsCache.getTotals();
 
+    const toReturn = { ...queryStats, ...totals }
+    context.log('getStatistics: returning ' + JSON.stringify(toReturn))
+
     return {
-        jsonBody: { ...queryStats, ...totals },
+        jsonBody: toReturn,
         headers: { "Content-Type": "application/json" }
     }; 
 };
@@ -1013,7 +1055,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
         return { jsonBody: body ?? { converted: true}};
 
     } catch(error) { 
-        console.error('Returning unsuccessfully from postProvenance')
+        context.error('Returning unsuccessfully from postProvenance')
         if (error instanceof z.ZodError) {
             context.error(`postProvenance: zodError: ${error.message}`)
             context.error('createGroupHandler: returning 400')
