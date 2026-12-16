@@ -18,7 +18,7 @@ localStorage is a way for us to store data that persists between pages/instances
 
 We have a few other variables that we store in localStorage as well:
 - **workerIsActive (gdt-offline-worker-active):** a boolean that tells us whether or not a worker is already running (this is to prevent multiple workers from running on the same device)
-- **Keep online banners off (xToggle):** a variable to keep online banners off in case the user refreshes page or close then open the application.
+- **Keep online banners off (xToggle):** a variable to keep online banners off in case the user refreshes page or close then open the application. It is either set to 'ON' or ''.
 
 ## sessionStorage
 
