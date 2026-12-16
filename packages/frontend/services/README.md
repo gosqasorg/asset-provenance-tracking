@@ -18,6 +18,7 @@ localStorage is a way for us to store data that persists between pages/instances
 
 We have a few other variables that we store in localStorage as well:
 - **workerIsActive (gdt-offline-worker-active):** a boolean that tells us whether or not a worker is already running (this is to prevent multiple workers from running on the same device)
+- **Keep online banners off (xToggle):** a variable to keep online banners off in case the user refreshes page or close then open the application.
 
 ## sessionStorage
 
@@ -47,3 +48,6 @@ If a record fails to create while offline then it's added to the queue stash.
 ### Offline Worker
 Constantly runs in the background attempting to create any records added to the queue stash.
 ![Offline Worker Diagram](../public/offline_worker.png "offlineQueueConsumerWorker")
+
+### Online/Offline Banners
+When there is no network connection, offline banners will display on the page the user is on and all pages associated with offline mode, warning them about the lack of network connection. Once there is a network connection and the following criteria are passed, the online banners will appear notifying the user of an active network connection: if there are at least one record in any of the stashes (failed, queued, and fulfilled), the offlineDetect function returns no network connection (false), and the 'xToggle' localstorage variable returns an empty string (''). Only when all of these rules are fulfilled, then the online banners will appear. 
