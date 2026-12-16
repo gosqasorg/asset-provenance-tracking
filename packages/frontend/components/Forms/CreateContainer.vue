@@ -140,7 +140,9 @@ import { isNavigationFailure } from 'vue-router';
 import Banner from '../Banner.vue';
 import { useRuntimeConfig } from '#app';
 import { detectOffline } from '~/composables/detectOffline';
-import { closingXOnBanner } from '~/components/Forms/CreateDevice.vue';
+
+// Global variable to display 'X' on online banner only when 'View my offline edits' link is clicked
+export var closingXOnBanner = ref(true);
 
 export default {
     props: {
@@ -221,10 +223,6 @@ export default {
             if (invalidKeys.includes(e.key)) {
                 e.preventDefault();
             }
-        },
-        // Activates toggle to display (X) on the online banner on the offline-edits page after user clicks on 'View my offline edits' to close the back online banners
-        onlineBannerCloseToggle() {
-            closingXOnBanner.value = true;
         },
         enforceLimit() {
             // To handle cases: empty user input or invalid input types such as the string 'abc' or '1+600'.

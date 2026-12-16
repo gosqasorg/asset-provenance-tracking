@@ -131,7 +131,7 @@ import { useRuntimeConfig } from '#app';
 import { detectOffline } from '~/composables/detectOffline';
 
 // Global variable to display 'X' on online banner only when 'View my offline edits' link is clicked
-export var closingXOnBanner = ref(false);
+export var closingXOnBanner = ref(true);
 
 //TODO: add const for max limit of notification subscriptions
 export default {
@@ -216,10 +216,7 @@ export default {
         handleUpdateEmailTags(tags: string[]) {
             this.emailTags = tags;
         },
-         // Activates toggle to display (X) on the online banner on the offline-edits page after user clicks on 'View my offline edits' to close the back online banners
-        onlineBannerCloseToggle() {
-            closingXOnBanner.value = true;
-        },
+
         async onFileChange(e: Event) {
             const target = e.target as HTMLInputElement;
             const files = target.files;

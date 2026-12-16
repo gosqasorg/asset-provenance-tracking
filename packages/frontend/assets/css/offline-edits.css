@@ -83,6 +83,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. */
     right: 4px;
     border: 2px;
     border-radius: 4px;
+    background: transparent;
+    color: white;
 }
 
 /* Wrap buttons once screen gets below a certain size */

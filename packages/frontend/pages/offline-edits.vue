@@ -42,7 +42,7 @@ while offline.
             <h3 style="font-weight: bold">Dismiss Online Banners</h3>
             <p class="inner-p">If you proceed, all online banners will disappear along with the link to the Offline Edits page. Make sure to save the page link and all of your changes before dismissing.</p>
             <button class="popup-buttons" id="dismiss-online-banner-go-back" style="float: left;" @click="dismissOnlineBannerPopUp=false">Go back</button>
-            <button class="btn confirm-dismiss" id="dismiss-online-banner-for-sure" style="float: right" @click="saveOnlineBannerOffState(); dismissOnlineBannerPopUp=false; switchOnlineBannerOff = !switchOnlineBannerOff">Dismiss online banner</button>
+            <button class="btn confirm-dismiss" id="dismiss-online-banner-for-sure" style="float: right" @click="saveOnlineBannerOffState(); dismissOnlineBannerPopUp=false;">Dismiss online banner</button>
         </div>
     </div>
 
@@ -55,7 +55,7 @@ while offline.
 
     <button class="btn dismiss all" style="width: 19%; margin-right: 15px" @click="dismissAllEditsPopUp=true">Dismiss all edits</button>
     <button class="btn dismiss published" style="width: 28%; margin-right: 15px" @click="dismissPublishedEditsPopUp=true">Dismiss published edits</button>
-    <button class="btn dismiss download csv" style="width: 28%; white-space: nowrap" @click="downloadEntriesCSV(); saveOnlineBannerOffState(); switchOnlineBannerOff = !switchOnlineBannerOff">Download entries as CSV</button>
+    <button class="btn dismiss download csv" style="width: 28%; white-space: nowrap" @click="downloadEntriesCSV(); saveOnlineBannerOffState()">Download entries as CSV</button>
 
     <!----------------Dismiss All Edits Popup-------------------->
     <div class="popup" id="dismiss-all-edits-popup" v-if="dismissAllEditsPopUp">
@@ -163,6 +163,7 @@ watch: {
     // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
     displayOfflineBannerBoolean(newVal, oldVal) {
         if (oldVal === false && newVal === true) {
+        this.switchOnlineBannerOff = true;
         localStorage.setItem('xToggle', '')
         }
     },
@@ -223,8 +224,10 @@ methods: {
             this.dismissSingleEditPopUp = false;
         }
     },
+    // Shuts off online banner
     // Sets persistent state to leave online banners off until user goes back offline then online again, else online banners will reappear upon refresh
     saveOnlineBannerOffState() {
+        this.switchOnlineBannerOff = false;
         localStorage.setItem('xToggle', 'ON');
     },
     async retrySyncing(key: string, index: number) {

@@ -308,10 +308,6 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         handleUpdateEmailTags(tags: string[]) {
             this.emailTags = tags;
         },
-        // Activates toggle to display (X) on the online banner on the offline-edits page after user clicks on 'View my offline edits' to close the back online banners
-        onlineBannerCloseToggle() {
-            closingXOnBanner.value = true;
-        },
         // Calls the email list normalization utility and sets the frontend error state when validation fails.
         validateNotificationEmails(): string[] | null {
             const emails = parseNotificationEmails(this.emailInput);

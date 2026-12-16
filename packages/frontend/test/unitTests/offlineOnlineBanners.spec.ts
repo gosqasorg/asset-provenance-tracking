@@ -217,8 +217,8 @@ describe("Offline and Online Banners Tests", () => {
             }
         });
 
-        // Offline-edits: Online banner should not have the closing 'X' on top right corner of banner
-        expect(offlineEditsWrapper.find('#closeOnlineBanner').exists()).toBe(false)
+        // Offline-edits: Online banner should have the closing 'X' on top right corner of banner
+        expect(offlineEditsWrapper.find('#closeOnlineBanner').exists()).toBe(true)
 
         await flushPromises();
         await nextTick();
