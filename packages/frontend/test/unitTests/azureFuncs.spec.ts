@@ -680,15 +680,16 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     ]);
 
     // Click on the 'Dismiss published edits' button
-    await wrapper.find('button.dismiss:nth-child(4)').trigger('click');
+    await wrapper.find('button.dismiss:nth-child(5)').trigger('click');
     // Click 'Dismiss published edits' button again to confirm
     await wrapper.find('.confirm-dismiss').trigger('click');
 
     // Test to see if published edits stash is empty after 'Dismiss published edits' button was clicked
     expect(localStorage.getItem('gdt-stash-fulfilled')).toBe(null)
+    expect(localStorage.getItem('gdt-stash-queued')).not.toBe(null)
 
     // Click on the 'Dismiss all edits' button, then the confirmation button afterwards to clear all stashes
-    await wrapper.find('button.dismiss:nth-child(3)').trigger('click');
+    await wrapper.find('button.dismiss:nth-child(4)').trigger('click');
     // Click on the 'Dismiss all edits' button again to confirm
     await wrapper.find('.confirm-dismiss').trigger('click');
 

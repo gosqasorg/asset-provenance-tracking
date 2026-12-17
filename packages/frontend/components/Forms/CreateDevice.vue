@@ -96,7 +96,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             <Banner v-if="onlineBannerToggle" class="banner online-banner" id="online-banner" style="align-items: center; display: flex">
                 <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
                 <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon. 
-				<RouterLink to="/offline-edits" @click="onlineBannerCloseToggle" class="banner-link">View my offline edits</RouterLink>.
+				<RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>.
 				</div>
             </Banner>
         </div>
@@ -130,9 +130,6 @@ import { isNavigationFailure } from 'vue-router';
 import { useRuntimeConfig } from '#app';
 import { detectOffline } from '~/composables/detectOffline';
 
-// Global variable to display 'X' on online banner only when 'View my offline edits' link is clicked
-export var closingXOnBanner = ref(true);
-
 //TODO: add const for max limit of notification subscriptions
 export default {
     props: {
@@ -164,12 +161,11 @@ export default {
             stashedRecord: JSON.parse(sessionStorage.getItem("gdt-redirect-record") || '{}')
         }
     },
-    // For reactive boolean from detectOffline function to work in this file
+    // For reactive boolean from detectOffline function to work in this file we define it in setup
     setup() {
         const displayOfflineBannerBoolean = detectOffline();
         return {
-            displayOfflineBannerBoolean,
-            closingXOnBanner
+            displayOfflineBannerBoolean
         }
     },
     mounted() {
@@ -190,7 +186,7 @@ export default {
     // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
     displayOfflineBannerBoolean(newVal, oldVal) {
         if (oldVal === false && newVal === true) {
-        localStorage.setItem('xToggle', '')
+            localStorage.setItem('onlineBannersDismissed', 'false')
         }
     }}, 
     computed: {
@@ -201,9 +197,9 @@ export default {
         isButtonDisabled() {
             return !this.isFormValid || this.isSubmitting;
         },
-        // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable xToggle variable is an empty string
+        // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
         onlineBannerToggle() {
-            if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && offlineModeFeatureFlag) {
+            if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
                 return true;
             } 
             return false;

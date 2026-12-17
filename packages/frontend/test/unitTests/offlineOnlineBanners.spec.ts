@@ -51,7 +51,7 @@ afterEach(() => {
 describe("Offline and Online Banners Tests", () => {
 
     // Seed the localStorage variable that toggles the 'X' button to quit the online banner on the offline-edits page
-    localStorage.setItem('xToggle', '');
+    localStorage.setItem('onlineBannersDismissed', 'false');
     // Seed localStorage queued stash
     localStorage.setItem('gdt-stash-queued', JSON.stringify('testKey'))
 
@@ -336,8 +336,8 @@ describe("Offline and Online Banners Tests", () => {
         // Make sure the close online banner confirmation window pops up
         expect(offlineEditsWrapper.find('#dismiss-online-banner-popup').exists()).toBe(true);
 
-        // localStorage variable to keep online banners off when 'X' is clicked should be empty string
-        expect(localStorage.getItem('xToggle')).toBe('')
+        // localStorage variable to keep online banners off when 'X' is clicked should be set to 'false'
+        expect(localStorage.getItem('onlineBannersDismissed')).toBe('false')
 
         // offline-edits offline banner toggle should be true
         expect(offlineEditsWrapper.vm.dismissOnlineBannerPopUp).toBe(true);
@@ -359,8 +359,8 @@ describe("Offline and Online Banners Tests", () => {
         // offline-edits offline banner toggle variable should change to false
         expect(offlineEditsWrapper.vm.dismissOnlineBannerPopUp).toBe(false);
 
-        // localStorage variable to keep online banners off when 'X' is clicked should be set to 'ON'
-        expect(localStorage.getItem('xToggle')).toBe('ON');
+        // localStorage variable to keep online banners off when 'X' is clicked should be set to 'true'
+        expect(localStorage.getItem('onlineBannersDismissed')).toBe('true');
 
         // Unmount and remount offline-edits page to render newly updated variables
         offlineEditsWrapper.unmount();
@@ -487,9 +487,6 @@ describe("Offline and Online Banners Tests", () => {
         vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
         window.dispatchEvent(new Event('online'));
 
-        // Set back to false because on default it is set to false on createDevice component so that users coming back online will not have the closing 'X' on banner
-        createDeviceWrapper.vm.closingXOnBanner = false;
-
         await nextTick();
         await flushPromises();
 
@@ -536,13 +533,11 @@ describe("Offline and Online Banners Tests", () => {
         await flushPromises();
         await nextTick();
 
-        // Variable xToggle to display the 'X' on online banners should be reset after switching from offline to online
-        expect(localStorage.getItem('xToggle')).toBe('')
+        // Variable onlineBannersDismissed to display the 'X' on online banners should be reset after switching from offline to online
+        expect(localStorage.getItem('onlineBannersDismissed')).toBe('false')
    
         // Online Banners should appear without the 'X' on the top right corner
         expect(offlineEditsWrapper2.find('#online-banner').exists()).toBe(true);
-        // offline-edits: Closing 'X' should not be visible on online banner
-        expect(offlineEditsWrapper2.find('#closeOnlineBanner').exists()).toBe(false);
         expect(createDeviceWrapper2.find('#online-banner').exists()).toBe(true);
         // createDevice: Closing 'X' should not be visible on online banner
         expect(createDeviceWrapper2.find('#closeOnlineBanner').exists()).toBe(false);

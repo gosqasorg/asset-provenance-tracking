@@ -22,6 +22,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. */
     margin-top:32px;
 }
 
+.close-btn {
+    color: inherit;
+    cursor: pointer;
+    line-height: 1;
+    padding: 0;
+}
+
 /* For screens smaller than 768px */
 #offline-edits-container{
     padding: 50px 20px 40px 20px;
@@ -79,12 +86,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 }
 #closeOnlineBanner {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    right: 10px;
     border: 2px;
     border-radius: 4px;
     background: transparent;
-    color: white;
 }
 
 /* Wrap buttons once screen gets below a certain size */
@@ -188,6 +193,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. */
         border-width: 2px;
     }
     .inner-p {
+        color: white;
+    }
+    .close-btn {
         color: white;
     }
 }

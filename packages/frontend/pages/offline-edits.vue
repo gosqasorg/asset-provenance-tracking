@@ -30,10 +30,11 @@ while offline.
     </Banner>
 
     <!-- Back Online Banner -->
-    <Banner v-if="onlineBannerToggle" v-show="switchOnlineBannerOff" class="banner online-banner" id="online-banner" style="align-items: center; display: flex; position: relative">
-        <button v-if="closeOnlineBannerXToggle" @click="dismissOnlineBannerPopUp=true" id="closeOnlineBanner">X</button>
+    <link rel="stylesheet" href="https://unicons.iconscout.com/release/v4.0.0/css/thinline.css">
+    <Banner v-if="onlineBannerToggle" v-show="!onlineBannersDismissed" class="banner online-banner" id="online-banner" style="align-items: center; display: flex; position: relative">
         <img src="../assets/images/online-check-icon.svg" style="margin-left: -6px;">
-        <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon.</div>
+        <div style="margin-left: 10px; padding-right: 15px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon.</div>
+        <button class="close-btn" @click="dismissOnlineBannerPopUp=true" id="closeOnlineBanner"><i class="uit uit-multiply"></i></button>
     </Banner>
 
     <!----------------Dismiss Online Banner Popup-------------------->
@@ -119,7 +120,6 @@ while offline.
 <script lang="ts">
 import { postProvenance, stashOfflineRequest, removeOfflineRequest, offlineModeFeatureFlag } from "~/services/azureFuncs"
 import Banner from '~/components/Banner.vue';
-import { closingXOnBanner } from '~/components/Forms/CreateDevice.vue';
 import { detectOffline } from '~/composables/detectOffline';
 
 export default {
@@ -133,17 +133,15 @@ data() {
         queuedKeys: [] as string[],
         fulfilledKeys: [] as string[],
         failedKeys: [] as string[],
-        switchOnlineBannerOff: true
+        onlineBannersDismissed: false
 	}
 },
-// For reactive state booleans to work in this file
+// For reactive boolean from detectOffline function to work in this file we define it in setup
 setup() {
     const displayOfflineBannerBoolean = detectOffline();
-    const closeOnlineBannerXToggle = closingXOnBanner;
     
     return {
-        displayOfflineBannerBoolean,
-        closeOnlineBannerXToggle,
+        displayOfflineBannerBoolean
     }
 },
 async mounted() {
@@ -163,15 +161,15 @@ watch: {
     // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
     displayOfflineBannerBoolean(newVal, oldVal) {
         if (oldVal === false && newVal === true) {
-        this.switchOnlineBannerOff = true;
-        localStorage.setItem('xToggle', '')
+            this.onlineBannersDismissed = false;
+            localStorage.setItem('onlineBannersDismissed', 'false')
         }
     },
 },
 computed: {
-    // Controls the visibility of online banner based on global variable: online banner only turns on if queued/fulfilled/failed aren't emtpy and online and xToggle variable is empty string
+    // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
     onlineBannerToggle() {
-        if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && offlineModeFeatureFlag) {
+        if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
             return true;
         } 
         return false;
@@ -227,8 +225,8 @@ methods: {
     // Shuts off online banner
     // Sets persistent state to leave online banners off until user goes back offline then online again, else online banners will reappear upon refresh
     saveOnlineBannerOffState() {
-        this.switchOnlineBannerOff = false;
-        localStorage.setItem('xToggle', 'ON');
+        this.onlineBannersDismissed = true;
+        localStorage.setItem('onlineBannersDismissed', 'true');
     },
     async retrySyncing(key: string, index: number) {
         try {

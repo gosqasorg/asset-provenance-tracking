@@ -123,7 +123,6 @@ import { EventBus } from '~/utils/event-bus';
 import { validateFileSize } from '~/utils/fileSizeValidation';
 import jsQR from 'jsqr';
 import { ref } from 'vue';
-import { closingXOnBanner } from '~/components/Forms/CreateDevice.vue';
 
 const video = ref()
 const canvas = ref()
@@ -147,14 +146,14 @@ watch: {
 	// Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
 	displayOfflineBannerBoolean(newVal, oldVal) {
 		if (oldVal === false && newVal === true) {
-		localStorage.setItem('xToggle', '')
+		    localStorage.setItem('onlineBannersDismissed', 'false')
 		}
 	}
 },
 computed: {
-    // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable xToggle variable is an empty string
+    // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
 	onlineBannerToggle() {
-		if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('xToggle') === '' && offlineModeFeatureFlag) {
+		if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
 			return true;
 		} 
 		return false;
