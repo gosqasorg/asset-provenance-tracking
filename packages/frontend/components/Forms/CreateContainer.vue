@@ -134,7 +134,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 
 <script lang="ts">
 import { postProvenance, postEmail, displayOnlineBanner, displayOfflineBanner, postNotificationEmail, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
-import { makeEncodedDeviceKey } from '~/utils/keyFuncs';
+import { makeEncodedDeviceKey } from '~/utils/commonUtils/keyFuncs.js';
 import { validateFileSize } from '~/utils/fileSizeValidation';
 import { ref } from 'vue';
 import ButtonComponent from '../ButtonComponent.vue';

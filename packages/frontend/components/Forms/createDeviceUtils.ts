@@ -1,3 +1,5 @@
+import { makeEncodedDeviceKey } from '~/utils/commonUtils/keyFuncs';
+
 export async function createRecordDeviceInitializer (
   name: string,
   description: string,
