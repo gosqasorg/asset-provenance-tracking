@@ -311,9 +311,6 @@ export default {
                     }
 
                     try {
-                        this.childrenKey.push(childKey);
-                        this.childrenName.push(childName);
-
                         await postProvenance(childKey, {
                             blobType: 'deviceInitializer',
                             deviceName: childName,
@@ -323,6 +320,9 @@ export default {
                             hasParent: true,
                             isPublicKey: false
                         }, [])
+
+                        this.childrenKey.push(childKey);
+                        this.childrenName.push(childName);                        
                         
                         this.$snackbar.add({
                             type: 'success',
