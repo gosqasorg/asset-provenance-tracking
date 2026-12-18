@@ -86,7 +86,7 @@ if (offlineModeFeatureFlag){
 			class="left-col">
 
 			<!-- Offline Banner Top-->
-			<Banner v-if="displayBanner" class="banner offline-banner" style="align-items: center; display: flex">
+			<Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner" style="align-items: center; display: flex">
 				<div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px;color: #fe9c9e;">&#9888;
 				</div>
 				<div style="margin-left: 10px;"><strong>You're offline:</strong> Connect to the internet to view the most recent version of this page. Your changes
@@ -95,7 +95,7 @@ if (offlineModeFeatureFlag){
 			</Banner>
 
 			<!-- Banner to Offline History Create Page -->
-			<Banner v-if="displayBanner" class="banner offline-banner" style="margin-top: 10px; align-items: center; display: flex">
+			<Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner-create-page-link" style="margin-top: 10px; align-items: center; display: flex">
 				<div class="danger-symbol" style="font-size: 27px; margin-left: -10px; color: #fe9c9e; justify-content: center;">&#9888;
 				</div>
 				<div style="margin-left: 10px;"><strong>You're offline:</strong> To add to existing provenance records while offline go to our <RouterLink to="/history/offline" @click.prevent="sendRecordKey" class="banner-link">offline creation page</RouterLink>.
@@ -103,7 +103,7 @@ if (offlineModeFeatureFlag){
 			</Banner>
 
 			<!-- Back Online Banner -->
-			<Banner v-if="onlineBannerToggle" class="banner online-banner" style="align-items: center; display: flex">
+			<Banner v-if="onlineBannerToggle" class="banner online-banner" id="online-banner" style="align-items: center; display: flex">
                 <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
                 <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon. 
 				<RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>.
@@ -224,7 +224,7 @@ if (offlineModeFeatureFlag){
 </template>
 
 <script lang="ts">
-import { getProvenance, displayOnlineBanner, displayOfflineBanner } from '~/services/azureFuncs';
+import { getProvenance } from '~/services/azureFuncs';
 import { ref } from 'vue'
 import KeyList from '~/components/KeyList.vue';
 import Banner from '~/components/Banner.vue';
@@ -273,32 +273,22 @@ data() {
         onDev: config.public.baseUrl.includes('gosqasbe') || config.public.baseUrl.includes('local'),
 		provenance: [] as any[],
 		hasParent: false,
-		hasRecalledRecord: false
+		hasRecalledRecord: false,
+		displayOfflineBannerBoolean: detectOffline()
+
 	}
 },
-computed: {
-    // Controls the visibility of offline banner based on global variable displayOfflineBanner
-	displayBanner() {
-		if (displayOfflineBanner === true && offlineModeFeatureFlag) {
-			return true;
-		} else {
-			return false;
+watch: {
+	// Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+	displayOfflineBannerBoolean(newVal, oldVal) {
+		if (oldVal === false && newVal === true) {
+			localStorage.setItem('onlineBannersDismissed', 'false')
 		}
-	},
-    // Controls the visibility of online banner based on global variable displayOnlineBanner
-    onlineBannerToggle() {
-        if (displayOnlineBanner === true) {
-            return true;
-        } else {
-            return false;
-        }
-    },
-	
+	}
 },
 async mounted() {
 	try {
         const route = useRoute();
-
         // grab token and code from params for email verif
         const token = route.query.token as string;
         const code = route.query.code as string;
@@ -353,6 +343,15 @@ beforeUnmount() {
 	}
 	this.isCreating = false;
 	});
+},
+computed: {
+	// Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
+	onlineBannerToggle() {
+		if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
+			return true;
+		} 
+		return false;
+	},
 },
 methods: {
 	sendRecordKey() {
