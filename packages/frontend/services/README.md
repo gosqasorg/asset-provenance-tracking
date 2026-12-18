@@ -21,6 +21,9 @@ localStorage is a way for us to store data that persists between pages/instances
 
 We have a few other variables that we store in localStorage as well:
 - **workerIsActive (gdt-offline-worker-active):** a boolean that tells us whether or not a worker is already running (this is to prevent multiple workers from running on the same device)
+- **Keep online banners off (onlineBannersDismissed):** a variable to keep online banners off after the dismiss 'x' is clicked in case the user refreshes the page or closes then opens the application. It is either set to 'true' or 'false'.
+  - 'true' means the online banners have been dismissed and should not reappear until going offline then online again
+  - 'false' means the online banners should be shown, so long as there are records in a stash and the user is online
 
 ## sessionStorage
 
@@ -39,6 +42,11 @@ Offline mode has a couple of functions that allow it to work:
 - **displayInSnackbar:** display success snackbar to the frontend
 - **getProvenanceOffline:** gets stashed provenance records and compiles them for the history page's offline mode to display
 
+### Online/Offline Banners
+When there is no network connection, offline banners will display on the page the user is on and all pages associated with offline mode, warning them about the lack of network connection. Once there is a network connection and the following criteria are met, the online banners will appear notifying the user of an active network connection: if there is at least one record in any of the stashes (failed, queued, unverified, or fulfilled), the detectOffline function returns a network connection (offline = false), and the 'onlineBannersDismissed' localstorage variable returns the string 'false'. The online banners will only appear when all of these conditions are true.
+
+To dismiss the online banners go to the Offline Edits page (/offline-edits) and either click the 'x' on the online banner or click the 'Download entries as CSV' button.
+
 ## Variables for Offline Mode
 
 Offline mode adds a few new variables that allow it to work:
@@ -55,3 +63,4 @@ If a record fails to create while offline then it's added to the queue stash.
 ### Offline Worker
 Constantly runs in the background attempting to create any records added to the queue stash.
 ![Offline Worker Diagram](../public/offline_worker.png "offlineQueueConsumerWorker")
+

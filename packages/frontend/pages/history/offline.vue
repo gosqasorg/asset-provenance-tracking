@@ -19,7 +19,15 @@ their items while offline.
 -->
 
 <script setup lang="ts">
+import { detectOffline } from '~/composables/detectOffline.js';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs';
+
     const route = useRoute()
+    let offline = ref(false);
+    
+    if (offlineModeFeatureFlag) {
+        offline = detectOffline();
+    }
 </script>
 
 <template>
@@ -60,7 +68,7 @@ their items while offline.
                 <input type="text" class="form-control" v-model="recordKey" required placeholder="Record Key" maxlength="500" @keydown.enter.prevent>  
                 <textarea id="provenance-description" v-model="description"
                     placeholder="Description" maxlength="5000" rows="3"></textarea>
-                <div>
+                <div v-if="!offline">
                     <h5>Image (optional)</h5>
                     <input type="file" class="form-control" accept="*" @change="onFileChange" capture="environment"
                         multiple />
@@ -75,7 +83,7 @@ their items while offline.
             </div>
 
             <!-- Offline Banner Bottom-->
-            <Banner v-if="displayBanner" class="banner offline-banner" style="align-items: center; display: flex">
+            <Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner" style="align-items: center; display: flex">
                 <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px;color: #fe9c9e;">&#9888;
                 </div>
                 <div style="margin-left: 10px;"><strong>You're offline:</strong> To post your changes, reopen this window when you're online again. Don't clear your cookies or your changes will be lost.
@@ -83,7 +91,7 @@ their items while offline.
             </Banner>
 
             <!-- Back Online Banner -->
-            <Banner v-if="onlineBannerToggle" class="banner online-banner" style="align-items: center; display: flex">
+            <Banner v-if="onlineBannerToggle" class="banner online-banner" id="online-banner" style="align-items: center; display: flex">
                 <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
                 <div style="margin-left: 10px;"><strong>You're back online!</strong>  Click on the link to view the posted records >>Back Online Page Link Here (This feature is still in development)<<
                 </div>
@@ -110,7 +118,7 @@ their items while offline.
 </template>
 
 <script lang="ts">
-import { postProvenance, displayOfflineBanner, displayOnlineBanner, stashOfflineRequest, removeOfflineRequest, offlineModeFeatureFlag } from '~/services/azureFuncs';
+import { postProvenance, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
 import { EventBus } from '~/utils/event-bus';
 import { validateFileSize } from '~/utils/fileSizeValidation';
 import jsQR from 'jsqr';
@@ -131,25 +139,25 @@ data() {
         pictures: [] as File[] | null,
         tags: [] as string[],
         stashedRequest: JSON.parse(sessionStorage.getItem("gdt-redirect-record") || '{}'),
+        displayOfflineBannerBoolean: detectOffline()
+	}
+},
+watch: {
+	// Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+	displayOfflineBannerBoolean(newVal, oldVal) {
+		if (oldVal === false && newVal === true) {
+		    localStorage.setItem('onlineBannersDismissed', 'false')
+		}
 	}
 },
 computed: {
-    // Controls the visibility of offline banner based on global variable displayOfflineBanner
-	displayBanner() {
-		if (displayOfflineBanner === true && offlineModeFeatureFlag) {
+    // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
+	onlineBannerToggle() {
+		if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
 			return true;
-		} else {
-			return false;
-		}
-		},
-    // Controls the visibility of online banner based on global variable displayOnlineBanner
-    onlineBannerToggle() {
-        if (displayOnlineBanner === true) {
-            return true;
-        } else {
-            return false;
-        }
-    },
+		} 
+		return false;
+	},
 },
 async mounted() {
 	try {
