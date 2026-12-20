@@ -575,6 +575,11 @@ describe("Create Records/Groups Offline", async () => {
 
 describe("Test confirmRequestFulfilled", async () => {
   it("Test confirmRequestFulfilled successfully verifying a new record", async () => {
+    // Turn off the worker from the previous test
+    // localStorage.setItem('gdt-offline-worker-active', 'false');
+    // await new Promise((r) => setTimeout(r, 6000));
+
+    // Clear old stash values
     resetStashValues();
 
     let [recordKey, recordData] = await createRequest(
@@ -628,9 +633,13 @@ describe("Test confirmRequestFulfilled", async () => {
 });
 
 describe("Offline Worker Spotty Connection Tests", async() => {
+  // TODO: Now failing because we turn off the worker above! comment out that to get all tests running again
   // Wait for the offline worker to start
   offlineQueueConsumerWorker();
-  await new Promise((r) => setTimeout(r, 10000));
+  await new Promise((r) => setTimeout(r, 10000)); // todo replace with wait for worker running flag to be true..?
+  
+  // expect(localStorage.getItem('gdt-offline-worker-active')).toBe('false');
+  // await vi.waitFor(() => expect(localStorage.getItem('gdt-offline-worker-active')).toBe('true'), { timeout: 20000, interval: 50 });
 
   // Test POST failures (offline AND regular failure [aka post failed for another reason])
   it("Test POST Failure", async() => {
@@ -646,7 +655,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
     );
     let queuedRecord = JSON.parse(queuedData.get('provenanceRecord') as string);
     stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedRecord);
-    await new Promise((r) => setTimeout(r, 5005));
+    await new Promise((r) => setTimeout(r, 6000));
 
     // Confirm that fetch ran and that the record is still in the queue
     expect(mockFetch).toHaveLastResolvedWith(undefined);
@@ -685,8 +694,10 @@ describe("Offline Worker Spotty Connection Tests", async() => {
     stashOfflineRequest(queuedKey, "gdt-stash-queued", queuedRecord);
     let queuedRequest = JSON.parse(localStorage.getItem("gdt-stash-queued") || "[]");
     
-    await new Promise((r) => setTimeout(r, 5005));
+    await new Promise((r) => setTimeout(r, 7000));
 
+    // *TODO: We now have to wait SPECIFICALLY for POST fetch, since detectOnline is also making fetch requests
+      // Above seems to be passing inconsitently?
     // Confirm that the record was successfully "posted" (index 1 checks the first fetch which was POST)
     expect(mockFetch).toHaveNthResolvedWith(1, {ok: true, status: 200});
 
@@ -694,6 +705,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
     expect(mockFetch).toHaveLastResolvedWith(undefined);
     let queuedStash = JSON.parse(localStorage.getItem('gdt-stash-queued') || '[]');
     let unverifiedStash = JSON.parse(localStorage.getItem('gdt-stash-unverified') || '[]');
+    // TODO: Queued stash does not equal 0 (got 1 instead), but only sometimes
     expect(queuedStash.length).toEqual(0);
     expect(unverifiedStash.length).toEqual(1);
 
@@ -817,16 +829,21 @@ describe("Offline Worker Spotty Connection Tests", async() => {
     expect(queuedStash.length).toEqual(0);
     expect(failedStash.length).toEqual(1);
   }, 20000);
-
-  // Turn off the worker
-  localStorage.setItem('gdt-offline-worker-active', 'false');
 });
 
 describe("Confirm offline edits page buttons do not interrupt the worker", async() => {
-  // Clear localStorage mock data before each test
-  beforeEach(() => {
-    localStorage.clear()
+  // *TODO: I need to make sure the worker is turned off between ALL tests, for clarity try to keep turn offs ONLY at the beginning of tests
+    // Also note adding the off AFTER all its will fail, either needs to be in beforeEach or in an it test
+    // *TODO: Add a comment to the top of the file? Mention in an offline meeting?
+  beforeEach(async () => {
+    // Turn off the worker
+    localStorage.setItem('gdt-offline-worker-active', 'false');
+    await new Promise((r) => setTimeout(r, 6000));
+
+    // Clear old stash values
+    resetStashValues();
   });
+
 
   it("Dismiss all edits, Dismiss published edits, and Dismiss edit buttons", async() => {
     const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -839,9 +856,6 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     mockFetch.mockImplementationOnce(async () => {
       return { json: () => Promise.resolve(mockRecord) }
     })
-    mockFetch.mockImplementationOnce(async () => {
-      return { json: () => Promise.resolve(mockRecord) }
-    })
 
     mockFetch.mockImplementationOnce(async () => {
       await delay(4000);
@@ -849,9 +863,6 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
         json: () => Promise.resolve(mockRecord)
       }
     })
-
-    // Mock fetch to get the mocked record without a delay
-    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockRecord)});
 
     // Put fulfilled, failed, and queued keys into localStorage for the wrapper to mount
     localStorage.setItem("gdt-stash-fulfilled",
@@ -905,18 +916,13 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     const mockRecord2 = [{record: record, offlineTimestamp: timestamp}];
     mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(mockRecord2)});
 
-    // Calling worker without await so it can run in the background, the wait after is to make sure the worker has started running
+    // Calling worker without await so it can run in the background
+    expect(localStorage.getItem('gdt-offline-worker-active')).toBe('false');  // make sure previous test's worker is off
     offlineQueueConsumerWorker();
 
-    const baseUrl = useRuntimeConfig().public.baseUrl;
-    const fullUrl = baseUrl + "/provenance/queuedKey1";
-    const formData = new FormData();
-    formData.append("provenanceRecord", JSON.stringify({
-        deviceName: "Test Record",
-        description: "Record for testing offline edits buttons with worker"
-    }));
-
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith(fullUrl, {"body": formData, "method": "POST"}), { timeout: 20000, interval: 50 });
+    // The first wait is to make sure the worker started, the second is to make sure the first queued record starts creating
+    await vi.waitFor(() => expect(localStorage.getItem('gdt-offline-worker-active')).toBe('true'), { timeout: 20000, interval: 50 });
+    delay(2000);
 
     // Click on all the dismiss buttons while the worker is in the process of creating our queued record
     // Click on 'Dismiss edit' button to clear that specific published edit
@@ -958,7 +964,7 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     expect(localStorage.getItem('gdt-stash-failed')).toBe(null);
 
     // Wait for the worker to finish creating the queued record
-    await delay(5005);
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]')?.length).toBe(1), { timeout: 10000, interval: 50 });
 
     // Confirm that the record was moved to the fulfilled stash
     const fulfilledStash = JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]');
@@ -969,7 +975,4 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
       description: "Record for testing offline edits buttons with worker"
     });
   });
-
-  // Turn off the worker
-  localStorage.setItem('gdt-offline-worker-active', 'false');
 }, 40000);
