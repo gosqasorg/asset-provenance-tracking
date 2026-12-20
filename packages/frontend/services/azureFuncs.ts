@@ -22,12 +22,6 @@ export function updateOfflineFeatureFlag(featuresEnabled: boolean) {
     offlineModeFeatureFlag = featuresEnabled;
 }
 
-// Global variable used to control the display of offline banner on create pages
-export var displayOfflineBanner = false;
-
-// Global variable used to control the display of online banner 
-export var displayOnlineBanner = false;
-
 // method takes the base58 encoded device key
 export async function getProvenance(deviceKey: string) {
     try {
@@ -73,6 +67,14 @@ export async function getAttachment(baseUrl: string, deviceKey: string, attachme
 
         // Check for the attachment name
         let fileName = response.headers.get('Attachment-Name');
+        if (fileName) {
+            try {
+                fileName = decodeURIComponent(fileName);
+            } catch {
+                fileName = null; // use the attachment name instead
+            }
+        }
+
         // If the header is not present, fetch the attachment name
         if(!fileName) {
             // Fetch the attachment name

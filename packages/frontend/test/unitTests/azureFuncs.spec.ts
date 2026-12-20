@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeEncodedDeviceKey } from '../../../backend/src/utils/keyFuncs';
-import { getProvenanceOffline, confirmRequestFulfilled, stashOfflineRequest, removeOfflineRequest, getFirstQueueItem, removeFirstQueueItem, postProvenance, getProvenance, updateOfflineFeatureFlag, offlineQueueConsumerWorker } from '~/services/azureFuncs';
+import { getAttachment, getProvenanceOffline, confirmRequestFulfilled, stashOfflineRequest, removeOfflineRequest, getFirstQueueItem, removeFirstQueueItem, postProvenance, getProvenance, updateOfflineFeatureFlag, offlineQueueConsumerWorker } from '~/services/azureFuncs';
 import OfflineEdits from '~/pages/offline-edits.vue';
 import Index from '~/pages/index.vue';
 import CreateDevice from '~/components/Forms/CreateDevice.vue';
@@ -121,6 +121,24 @@ describe("Offline Function Tests", () => {
       expect(resultNewRecord).toBe(true)
     })
 });
+
+// test for the getAttachment function
+describe("getAttachment decoding", () => {
+    it('decodes encoded attachment header correctly', async () => {
+    const originalName = '🎲.png';
+    mockFetch.mockResolvedValue({
+      headers: new Headers({'Attachment-Name': encodeURIComponent(originalName)}),
+      blob: () => Promise.resolve(new Blob(['data'], { type: 'image/png' }))
+    });
+
+    const key = await makeEncodedDeviceKey();
+    const result = await getAttachment('http://test', key, 'testid');
+
+    expect(result.fileName).toBe(originalName);
+    
+  });
+
+})
 
 describe("Stash and Remove Offline Requests", () => {
   it("Stash and Remove from Queue Stash", async () => {
@@ -571,6 +589,15 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
 
     // Mock fetch once to post the record after a delay (so we have time to click buttons before the record is done creating)
     const mockRecord = [{record: {blobType: 'deviceInitializer'}}];
+
+    // Mock the first two calls to connectionStatus (checking if we're online/offline) so we can add a delay to postProvenance afterwards
+    mockFetch.mockImplementationOnce(async () => {
+      return { json: () => Promise.resolve(mockRecord) }
+    })
+    mockFetch.mockImplementationOnce(async () => {
+      return { json: () => Promise.resolve(mockRecord) }
+    })
+
     mockFetch.mockImplementationOnce(async () => {
       await delay(3000);
       return {
@@ -623,7 +650,16 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
 
     // Calling worker without await so it can run in the background, the wait after is to make sure the worker has started running
     offlineQueueConsumerWorker();
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled(), { timeout: 10000, interval: 50 });
+
+    const baseUrl = useRuntimeConfig().public.baseUrl;
+    const fullUrl = baseUrl + "/provenance/queuedKey1";
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify({
+        deviceName: "Test Record",
+        description: "Record for testing offline edits buttons with worker"
+    }));
+
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith(fullUrl, {"body": formData, "method": "POST"}), { timeout: 20000, interval: 50 });
 
     // Click on all the dismiss buttons while the worker is in the process of creating our queued record
     // Click on 'Dismiss edit' button to clear that specific published edit
@@ -644,15 +680,16 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     ]);
 
     // Click on the 'Dismiss published edits' button
-    await wrapper.find('button.dismiss:nth-child(4)').trigger('click');
+    await wrapper.find('button.dismiss:nth-child(5)').trigger('click');
     // Click 'Dismiss published edits' button again to confirm
     await wrapper.find('.confirm-dismiss').trigger('click');
 
     // Test to see if published edits stash is empty after 'Dismiss published edits' button was clicked
     expect(localStorage.getItem('gdt-stash-fulfilled')).toBe(null)
+    expect(localStorage.getItem('gdt-stash-queued')).not.toBe(null)
 
     // Click on the 'Dismiss all edits' button, then the confirmation button afterwards to clear all stashes
-    await wrapper.find('button.dismiss:nth-child(3)').trigger('click');
+    await wrapper.find('button.dismiss:nth-child(4)').trigger('click');
     // Click on the 'Dismiss all edits' button again to confirm
     await wrapper.find('.confirm-dismiss').trigger('click');
 
@@ -663,7 +700,7 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     expect(localStorage.getItem('gdt-stash-failed')).toBe(null);
 
     // Wait for the worker to finish creating the queued record and confirm it wasn't lost
-    await delay(30000);
+    await delay(5000);
     const fulfilledStash = JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]');
     expect(fulfilledStash.length).toBe(1);
     expect(fulfilledStash[0]["key"]).toBe('queuedKey1');
