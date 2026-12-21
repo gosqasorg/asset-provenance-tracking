@@ -19,16 +19,14 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
     Resourses:
     https://test-utils.vuejs.org/guide/essentials/forms
 -->
- 
 <template>
     <!-- Form for creating a new record. Uses custom form submission. -->
     <form enctype="multipart/form-data" class="p-3" id="record-form" @submit="submitForm">
         <h4 class="mt-1 mb-3">Create New Record</h4>
-        
         <div>
             <input type="text" class="form-control" v-model="name" required placeholder="Record Title" maxlength="500" @keydown.enter.prevent>  
             <textarea id="record-description" v-model="description" required placeholder="Record Description" maxlength="5000" rows="3"></textarea>
-            <div style="display: block;">
+            <div v-if="!offline" style="display: block;">
                 <h4 class="mt-3 mb-3">Record Image (optional)</h4>
                 <input type="file" class="form-control" accept="*" @change="onFileChange" capture="environment" multiple />
             </div>
@@ -39,7 +37,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             <!-- Subscribe to tag notifications -->
             <div v-if="onDev">
                 <div class="my-3">
-                    <h4>
+                    <h4 v-if="!offline">
                         <input v-model="notifyTags" type="checkbox" class="form-check-input"/> Receive email notifications for specified tags
                     </h4>
 
@@ -62,7 +60,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 
             <!-- Volunteer Feedback Email -->
             <div class="my-3">
-                <h4>
+                <h4 v-if="!offline">
                     <input v-model="isChecked" type="checkbox" @keydown.enter.prevent class="form-check-input" id="notify-all"/> I'm open to providing feedback on my experience with GDT
                 </h4>
                 <div id="feedback-email-input" v-if="isChecked">
@@ -79,7 +77,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             </div>
 
             <!-- Offline Banner -->
-            <Banner v-if="displayBanner" class="banner offline-banner" style="align-items: center; display: flex">
+            <Banner v-if=displayOfflineBannerBoolean class="banner offline-banner" id="offline-banner" style="align-items: center; display: flex">
                 <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px;color: #fe9c9e;">&#9888;
                 </div>
                 <div style="margin-left: 10px;"><strong>You're offline:</strong> You can continue to use the site as normal. To post your changes, reopen this window when you're online again. Don't clear your cookies or close your browser, or your changes will be lost.
@@ -87,7 +85,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             </Banner>
 
             <!-- Banner to Offline History Create Page -->
-            <Banner v-if="displayBanner" class="banner offline-banner" style="margin-top: 10px; align-items: center; display: flex">
+            <Banner v-if=displayOfflineBannerBoolean class="banner offline-banner" id="offline-banner-history-page-link" style="margin-top: 10px; align-items: center; display: flex">
 				<div class="danger-symbol" style="font-size: 27px; margin-left: -10px; color: #fe9c9e; justify-content: center;">&#9888;
 				</div>
 				<div style="margin-left: 10px;"><strong>You're offline:</strong> To add to existing provenance records while offline go to our <RouterLink to="/history/offline" class="banner-link">offline creation page</RouterLink>.
@@ -95,7 +93,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 			</Banner>
 
             <!-- Back Online Banner -->
-            <Banner v-if="onlineBannerToggle" class="banner online-banner" style="align-items: center; display: flex">
+            <Banner v-if="onlineBannerToggle" class="banner online-banner" id="online-banner" style="align-items: center; display: flex">
                 <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
                 <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon. 
 				<RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>.
@@ -123,16 +121,23 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 
 
 <script lang="ts">
-import { postProvenance, postEmail, displayOnlineBanner, displayOfflineBanner, postNotificationEmail, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
+import { offlineModeFeatureFlag, postProvenance, postEmail, postNotificationEmail, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
 import { makeEncodedDeviceKey, validateKey } from '~/utils/keyFuncs';
 import { validateFileSize } from '~/utils/fileSizeValidation';
 import Banner from '../Banner.vue';
 import ButtonComponent from '../ButtonComponent.vue';
 import { isNavigationFailure } from 'vue-router';
 import { useRuntimeConfig } from '#app';
+import { detectOffline } from '~/composables/detectOffline';
 
 //TODO: add const for max limit of notification subscriptions
 export default {
+    props: {
+        offline: {
+            type: Boolean,
+            default: false
+        },
+    },
     data() {
         const config = useRuntimeConfig()
         return {
@@ -156,6 +161,13 @@ export default {
             stashedRecord: JSON.parse(sessionStorage.getItem("gdt-redirect-record") || '{}')
         }
     },
+    // For reactive boolean from detectOffline function to work in this file we define it in setup
+    setup() {
+        const displayOfflineBannerBoolean = detectOffline();
+        return {
+            displayOfflineBannerBoolean
+        }
+    },
     mounted() {
         // If we're creating a record from the stash fill in the stashed information
         let isGroup = sessionStorage.getItem("gdt-redirect-isGroup");
@@ -163,13 +175,20 @@ export default {
 
         // Only fill in stashed information if we redirected from the offline edits page
         if (isGroup === "false" && JSON.stringify(this.stashedRecord) !== '{}' && previousUrl === "/offline-edits") {
-            this.isPublicKey = this.stashedRecord.isPublicKey
-            this.hasParent = this.stashedRecord.hasParent
+            this.isPublicKey = this.stashedRecord["data"].isPublicKey
+            this.hasParent = this.stashedRecord["data"].hasParent
             this.deviceKey = sessionStorage.getItem("gdt-redirect-key") || '';
-            this.name = this.stashedRecord.deviceName
-            this.description = this.stashedRecord.description
+            this.name = this.stashedRecord["data"].deviceName
+            this.description = this.stashedRecord["data"].description
         }
     },
+    watch: {
+    // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+    displayOfflineBannerBoolean(newVal, oldVal) {
+        if (oldVal === false && newVal === true) {
+            localStorage.setItem('onlineBannersDismissed', 'false')
+        }
+    }}, 
     computed: {
         // Checks to see if form is valid to be submitted and disables the form submit button if so.
         isFormValid() {
@@ -178,22 +197,12 @@ export default {
         isButtonDisabled() {
             return !this.isFormValid || this.isSubmitting;
         },
-        // Controls the visibility of offline banner based on global variable displayOfflineBanner
-        displayBanner() {
-            if (displayOfflineBanner === true) {
-                return true;
-            }
-            else{
-                return false;
-            }
-        },
-        // Controls the visibility of online banner based on global variable displayOnlineBanner
+        // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
         onlineBannerToggle() {
-            if (displayOnlineBanner === true) {
+            if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
                 return true;
-            } else {
-                return false;
-            }
+            } 
+            return false;
         },
     },
     methods: {
@@ -203,6 +212,7 @@ export default {
         handleUpdateEmailTags(tags: string[]) {
             this.emailTags = tags;
         },
+
         async onFileChange(e: Event) {
             const target = e.target as HTMLInputElement;
             const files = target.files;
@@ -245,7 +255,7 @@ export default {
                 if (!validateKey(this.deviceKey)) {
                     this.deviceKey = await makeEncodedDeviceKey();
                 }
-                const response = await postProvenance(this.deviceKey, {
+                const record = {
                     blobType: 'deviceInitializer',
                     deviceName: this.name,
                     description: this.description,
@@ -253,7 +263,8 @@ export default {
                     children_key: '',
                     hasParent: this.hasParent,
                     isPublicKey: this.isPublicKey,
-                }, this.pictures || []);
+                }
+                const response = await postProvenance(this.deviceKey, record, this.pictures || []);
 
                 if (response && this.isChecked && this.textInput) {
                     await postEmail(this.textInput);
@@ -266,8 +277,8 @@ export default {
                 let isGroup = sessionStorage.getItem("gdt-redirect-isGroup");
 
                 if (isGroup == "false" && JSON.stringify(this.stashedRecord) !== '{}' && previousUrl === "/offline-edits") {
-                    stashOfflineRequest(this.deviceKey, "gdt-stash-fulfilled");
-                    removeOfflineRequest(this.deviceKey, "gdt-stash-failed");
+                    stashOfflineRequest(this.deviceKey, "gdt-stash-fulfilled", record);
+                    removeOfflineRequest(this.stashedRecord, "gdt-stash-failed");
                 }
 
                 this.$snackbar.add({
@@ -303,8 +314,13 @@ export default {
                     text: errorMessage
                 });
 
-                // If we're online return to the /gdt page
-                EventBus.emit('isLoading');
+                if (errorMessage.includes("Status 202")) {
+                    // If we're offline go the history page in offline mode
+                    await this.$router.push({ path: `/record/${this.deviceKey}` });
+                } else {
+                    // If we're online return to the /gdt page
+                    EventBus.emit('isLoading');
+                }
             } finally {
                 this.isSubmitting = false;
             }

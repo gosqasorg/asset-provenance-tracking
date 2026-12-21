@@ -8,6 +8,12 @@ const appRegistrationId = process.env["AZURE_CLIENT_ID"];
 const secretValue = process.env["AZURE_CLIENT_SECRET"];
 const workspaceId = process.env["AZURE_WORKSPACE_ID"];
 
+// Todo: Create ticket to resolve the below:
+// Todo: Rename this file "LogAnalyticsAPIUtils"
+// Todo: Note in this file what data is available. 
+// Todo: move time trigger and endpoint into httpTrigger
+// Todo: Statscache Getters: We can never return blank data. Must check to see if they are null before returning. If their data value is null, kick off an unawaited call to get the data, and return an error with the message "loading". In frontend, catch this and display "Loading", and poll. 
+
 // Helper Function 
 async function getToken(): Promise<string> {
     const credential = new ClientSecretCredential(directoryId, appRegistrationId, secretValue);
@@ -62,11 +68,24 @@ export function findDeviceIdFromName(blobName: string): string {
 }
 
 class StatsCache {
+    /*
+     * To add data to the cache:
+     * 1. Write a function that gets the data
+     * 2. Add a new instance variable to hold said data
+     * 3. Edit the function to set the instance variable
+     * 4. Add a call to the function to usageRefresh, below
+     * 5. Add a getter
+     */
+
+
     // Cache storage variables
     private totals = null;
     private queryStats = null;
     private browserStats = null;
     private failureStats = null;
+    private blobCreationTimestamps = null;
+    private blobCreationTimestampsSetterIsRunning = false;
+
     private serverResponseTimes = null;
 
     // The running update for each cache
@@ -114,6 +133,44 @@ class StatsCache {
         }
         return { body: JSON.stringify(this.serverResponseTimes), status: 200 };
 }
+
+    async getBlobCreationTimestamps(context) {
+        context.log('StatsCache.getBlobCreationTimestamps: Called.')
+
+        if(this.blobCreationTimestamps) {
+            context.log(`StatsCache.getBlobCreationTimestamps: blobCreationTimestamps is populated! Returning successfully`)
+            return {
+                data: this.blobCreationTimestamps,
+                status: 200,
+                message: 'Success'
+            }
+        }
+
+        context.log('StatsCache.getBlobCreationTimestamps: blobCreationTimestamps is null.')
+        context.log('StatsCache.getBlobCreationTimestamps: is setblobCreationTimestamps running?')
+        context.log(`StatsCache.getBlobCreationTimestamps: ${this.blobCreationTimestampsSetterIsRunning ? "Yes" : "No"}.`)
+
+        if(!this.blobCreationTimestampsSetterIsRunning) {
+            context.log(`StatsCache.getBlobCreationTimestamps: kicking off setblobCreationTimestamps()`)
+            await this.setblobCreationTimestamps(context)
+            context.log(`StatsCache.getBlobCreationTimestamps: Returned from setblobCreationTimestamps()`)
+        }
+
+
+        return {
+            status: 200,
+            data: this.blobCreationTimestamps
+        }
+/*
+        context.log(`StatsCache.getBlobCreationTimestamps: 202, loading, try again in 120sec.`)
+        return {
+            status: 202,
+            message: "Loading",
+            "Retry-After": 120
+        }
+*/
+    }
+
 
     // Updater Functions that get called by the timer trigger below to update the cache storage variables
     async updateTotals(containerClient: ContainerClient, context?: InvocationContext) : Promise<void> {
@@ -330,6 +387,105 @@ class StatsCache {
             this.failureUpdate = this.updateFailureStats(context),
             this.serverResponseUpdate = this.updateServerResponseStats(context)
         ])
+    }
+
+    // Todo: see inside function
+    async setblobCreationTimestamps(context) {
+        if(this.blobCreationTimestampsSetterIsRunning) {
+            return 
+        }
+        this.blobCreationTimestampsSetterIsRunning = true
+
+        context.log('setblobCreationTimestamps: Called')
+
+        if(this.blobCreationTimestamps) {// TODO: add timestamp check
+            context.log('setblobCreationTimestamps: statistics already set! returning preexisting value')
+            context.log(this.blobCreationTimestamps)
+            context.log('setblobCreationTimestamps: ^^^ preexisting stats value')
+            return this.blobCreationTimestamps
+        }
+        context.log('setblobCreationTimestamps: statistics not set. Initializing...')
+
+        let i = 0
+        context.log(`setblobCreationTimestamps: ${++i}`)
+
+        context.log(`setblobCreationTimestamps: does container exist?`)
+        let containerExists;
+        try {
+            containerExists = await containerClient.exists();
+        } catch(error) {
+            context.error('setblobCreationTimestamps: Encountered unexpected error! Details to follow:')
+            context.error('setblobCreationTimestamps: Note: it may be incorrect env vars leading to an auth fail')
+            context.error(error)
+            context.error(error.message)
+            context.error(JSON.stringify(error))
+            return undefined // Calling context needs undefined
+        }
+        if (!containerExists) { 
+            context.log(`setblobCreationTimestamps: No. Exiting.`)
+            return undefined // Calling context needs undefined 
+        }
+
+        // Build up a JSON return value
+        // NOTE: We seem to have to read the properties of the blob to get the
+        // metadata.  There is a field called "metadata" on the blob itself
+        // which does not contain our metadata. I don't know if this is terribly
+        // expensive, or if we could improve it. I insist we should not worry about
+        // performance until we measure it to be a problem, but this is an "orang flag"--
+        // some caution around this issue is warranted.
+
+        context.log(`setblobCreationTimestamps: Aggregating blob metadata...`)
+        let page
+        let blob
+        let pageNumber = 1
+        let pageSize = 2 ** 8
+        let promises = []
+        for await (page of containerClient.listBlobsFlat().byPage({ maxPageSize: pageSize })) {
+            promises.push(this.getDataForPageOfBlobs(page.segment.blobItems, pageNumber, pageSize, context))  // Deliberately not awaited to parallelize longrunning async calls
+            context.log(`Processing initiated for blobs ${pageNumber * pageSize} - ${++pageNumber * pageSize}`)
+        }
+        context.log('setblobCreationTimestamps: Blob metadata aggregated.')
+
+        context.log('setblobCreationTimestamps: Unpacking blob data')
+        const records = [];
+        for(const promise of promises) {
+            records.push(...(await promise))
+        }
+
+        // Set
+        this.blobCreationTimestamps = records
+        this.blobCreationTimestampsSetterIsRunning = false
+        context.log('setblobCreationTimestamps: Blob data unpacked and set')
+
+        //context.log(`setblobCreationTimestamps: ${JSON.stringify(records)}`)
+        context.log(`setblobCreationTimestamps: got data for ${records.length} blobs`)
+        context.log('setblobCreationTimestamps: Returning successfully.')
+    }
+
+    async getDataForPageOfBlobs(blobItems, pageNumber, pageSize, context) {
+        let i = 0;
+        let blob;
+        const records = []
+        for(blob of blobItems) {
+            const blobClient = containerClient.getBlockBlobClient(blob.name);
+            const props = await blobClient.getProperties();
+            const metadata = props.metadata;
+            context.log(JSON.stringify(props.metadata))
+            context.log(JSON.stringify(props))
+
+            context.log(`getDataForPageOfBlobs: batch: ${pageNumber}. Item: ${++i + pageNumber * pageSize}, Type: ${blob.name.includes('ttachment') ? "Attachment" : "Record"}, Timestamp: ${metadata.gdttimestamp}`)
+
+            records.push(
+                //{ 
+                    //createdOn: props.createdOn,
+                    //timestamp: 
+                    Number.parseInt(metadata.gdttimestamp, 10)
+                    //type: `${blob.name.includes('ttachment') ? "Attachment" : "Record"}`
+                //}
+            );
+        }
+
+        return records
     }
 }
 

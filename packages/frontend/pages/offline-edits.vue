@@ -20,6 +20,33 @@ while offline.
 
 <template>
 <div class="container-md" id="offline-edits-container">
+
+    <!-- Offline Banner -->
+    <Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner" style="align-items: center; display: flex">
+        <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px;color: #fe9c9e;">&#9888;
+        </div>
+        <div style="margin-left: 10px;"><strong>You're offline:</strong> You can continue to use the site as normal. To post your changes, reopen this window when you're online again. Don't clear your cookies or close your browser, or your changes will be lost.
+        </div> 
+    </Banner>
+
+    <!-- Back Online Banner -->
+    <link rel="stylesheet" href="https://unicons.iconscout.com/release/v4.0.0/css/thinline.css">
+    <Banner v-if="onlineBannerToggle" v-show="!onlineBannersDismissed" class="banner online-banner" id="online-banner" style="align-items: center; display: flex; position: relative">
+        <img src="../assets/images/online-check-icon.svg" style="margin-left: -6px;">
+        <div style="margin-left: 10px; padding-right: 15px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon.</div>
+        <button class="close-btn" @click="dismissOnlineBannerPopUp=true" id="closeOnlineBanner"><i class="uit uit-multiply"></i></button>
+    </Banner>
+
+    <!----------------Dismiss Online Banner Popup-------------------->
+    <div class="popup" id="dismiss-online-banner-popup" v-if="dismissOnlineBannerPopUp">
+        <div class="popup-inner">
+            <h3 style="font-weight: bold">Dismiss Online Banners</h3>
+            <p class="inner-p">If you proceed, all online banners will disappear along with the link to the Offline Edits page. Make sure to save the page link and all of your changes before dismissing.</p>
+            <button class="popup-buttons" id="dismiss-online-banner-go-back" style="float: left;" @click="dismissOnlineBannerPopUp=false">Go back</button>
+            <button class="btn confirm-dismiss" id="dismiss-online-banner-for-sure" style="float: right" @click="saveOnlineBannerOffState(); dismissOnlineBannerPopUp=false;">Dismiss online banner</button>
+        </div>
+    </div>
+
     <h1>Your Offline Edits</h1>
     <div class="row">
         <div>
@@ -29,7 +56,7 @@ while offline.
 
     <button class="btn dismiss all" style="width: 19%; margin-right: 15px" @click="dismissAllEditsPopUp=true">Dismiss all edits</button>
     <button class="btn dismiss published" style="width: 28%; margin-right: 15px" @click="dismissPublishedEditsPopUp=true">Dismiss published edits</button>
-    <button class="btn dismiss download csv" style="width: 28%; white-space: nowrap" @click="downloadEntriesCSV">Download entries as CSV</button>
+    <button class="btn dismiss download csv" style="width: 28%; white-space: nowrap" @click="downloadEntriesCSV(); saveOnlineBannerOffState()">Download entries as CSV</button>
 
     <!----------------Dismiss All Edits Popup-------------------->
     <div class="popup" id="dismiss-all-edits-popup" v-if="dismissAllEditsPopUp">
@@ -73,7 +100,7 @@ while offline.
             <p style="grid-row: 1; font-size: 17px; margin-top: -5px; margin-bottom: -5px">{{ key }}</p>      
             <div class="status-bubble">Published</div>
             <button class="btn key-buttons" style="grid-row: 1;" @click="clearSessionStorage(); $router.push('/history/' + key)">Go to record</button>
-            <button class="btn key-buttons bottom" @click="dismissSingleEditPopUp=true; clearOneEditPrepare(key)">Dismiss edit</button>
+            <button class="btn key-buttons bottom" @click="dismissSingleEditPopUp=true; clearOneEditPrepare(index)">Dismiss edit</button>
         </div>
     </div>
 
@@ -91,26 +118,37 @@ while offline.
 </template>
 
 <script lang="ts">
-import { postProvenance, stashOfflineRequest, removeOfflineRequest } from "~/services/azureFuncs"
+import { postProvenance, stashOfflineRequest, removeOfflineRequest, offlineModeFeatureFlag } from "~/services/azureFuncs"
+import Banner from '~/components/Banner.vue';
+import { detectOffline } from '~/composables/detectOffline';
 
 export default {
 data() {
 	return {
-        dismissOneKey: '',
+        dismissOneKeyIndex: -1,
         dismissAllEditsPopUp: false,
         dismissPublishedEditsPopUp: false,
         dismissSingleEditPopUp: false,
+        dismissOnlineBannerPopUp: false,
         queuedKeys: [] as string[],
         fulfilledKeys: [] as string[],
         failedKeys: [] as string[],
+        onlineBannersDismissed: false
 	}
 },
-
+// For reactive boolean from detectOffline function to work in this file we define it in setup
+setup() {
+    const displayOfflineBannerBoolean = detectOffline();
+    
+    return {
+        displayOfflineBannerBoolean
+    }
+},
 async mounted() {
     try {
         this.getKeysFromStash("gdt-stash-failed");
         this.getKeysFromStash("gdt-stash-queued");
-        this.getFulfilledKeys();
+        this.getKeysFromStash("gdt-stash-fulfilled");
     } catch (error) {
         console.log("There was an error displaying your offline edits: " + error);
         this.$snackbar.add({
@@ -119,7 +157,24 @@ async mounted() {
         });
     }
 },
-
+watch: {
+    // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+    displayOfflineBannerBoolean(newVal, oldVal) {
+        if (oldVal === false && newVal === true) {
+            this.onlineBannersDismissed = false;
+            localStorage.setItem('onlineBannersDismissed', 'false')
+        }
+    },
+},
+computed: {
+    // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
+    onlineBannerToggle() {
+        if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
+            return true;
+        } 
+        return false;
+    },
+},
 methods: {
     getKeysFromStash(stashName: string) {
         let stashedRequests = localStorage.getItem(stashName) || '[]';
@@ -129,17 +184,10 @@ methods: {
                 continue
             } else if (stashName.includes("queued")) {
                 this.queuedKeys.push(request["key"]);
-            } else {
+            } else if (stashName.includes("failed")) {
                 this.failedKeys.push(request["key"]);
-            }
-        }
-    },
-    getFulfilledKeys() {
-        // Get all keys that were fullfilled from the stash
-        let fulfilled = localStorage.getItem('gdt-stash-fulfilled') || "[]";
-        for (const key of fulfilled.split(",")) {
-            if (key !== "[]") {
-                this.fulfilledKeys.push(key) 
+            } else {
+                this.fulfilledKeys.push(request["key"]);
             }
         }
     },
@@ -153,8 +201,8 @@ methods: {
         localStorage.removeItem("gdt-stash-fulfilled")
         window.location.reload();  
     },
-    clearOneEditPrepare(key: string) {
-        this.dismissOneKey = key;
+    clearOneEditPrepare(index: number) {
+        this.dismissOneKeyIndex = index;
     },
     clearSessionStorage() {
         sessionStorage.removeItem("gdt-redirect-record");
@@ -162,14 +210,23 @@ methods: {
         sessionStorage.removeItem("gdt-redirect-key");
     },
     clearOneEdit() {
-        // Removes key from fulfilled array then resets and copies this array to gdt stash fullfilled
-        const index = this.fulfilledKeys.indexOf(this.dismissOneKey);
-        if (index > -1) {
-            this.fulfilledKeys.splice(index, 1);
-            this.dismissOneKey = '';
+        if (this.dismissOneKeyIndex > -1) {
+            // Get the fulfilled request to remove based on it's index
+            const fulfilledStash = JSON.parse(localStorage.getItem('gdt-stash-fulfilled') || '[]');
+            const requestToRemove = fulfilledStash[this.dismissOneKeyIndex];
+
+            // Remove the request from the fulfilled stash
+            removeOfflineRequest(requestToRemove, "gdt-stash-fulfilled");
+            this.fulfilledKeys.splice(this.dismissOneKeyIndex, 1);
+            this.dismissOneKeyIndex = -1;
             this.dismissSingleEditPopUp = false;
         }
-        localStorage.setItem('gdt-stash-fulfilled', this.fulfilledKeys.toString())
+    },
+    // Shuts off online banner
+    // Sets persistent state to leave online banners off until user goes back offline then online again, else online banners will reappear upon refresh
+    saveOnlineBannerOffState() {
+        this.onlineBannersDismissed = true;
+        localStorage.setItem('onlineBannersDismissed', 'true');
     },
     async retrySyncing(key: string, index: number) {
         try {
@@ -187,14 +244,14 @@ methods: {
                 return;
             }
 
-            let stashedRecord = JSON.parse(stashedRequest["data"] || '{}');
+            let stashedRecord = stashedRequest["data"];
 
             // Try to post the record/group and display an error if it fails
             await postProvenance(key, stashedRecord, []);
 
             // If the request creates successfully move the key to the fulfilled stash
-            stashOfflineRequest(key, "gdt-stash-fulfilled");
-            removeOfflineRequest(key, "gdt-stash-failed");
+            stashOfflineRequest(key, "gdt-stash-fulfilled", stashedRecord);
+            removeOfflineRequest(stashedRequest, "gdt-stash-failed");
 
             // Reload the page
             window.location.reload();
@@ -249,23 +306,21 @@ methods: {
                 return;
             }
 
-            let stashedRecord = JSON.parse(stashedRequest["data"] || '{}');
             let isGroup = false;
-
-            if (stashedRecord.children_name) {
+            if (stashedRequest["data"].children_name) {
                 isGroup = true;
             }
 
-            // Store the record in sessionStorage so the create pages have access to it
-            sessionStorage.setItem("gdt-redirect-record", JSON.stringify(stashedRecord));
+            // Store the request in sessionStorage so the create pages have access to it
+            sessionStorage.setItem("gdt-redirect-record", JSON.stringify(stashedRequest));
             sessionStorage.setItem("gdt-redirect-isGroup", isGroup.toString());
             sessionStorage.setItem("gdt-redirect-key", key);
                                                              
             // Redirect to the specified creation page
-            if (!stashedRecord.deviceName) {
+            if (!stashedRequest["data"].deviceName) {
                 // If the request doesn't have a name then it is part of an existing record/group
                 this.$router.push({
-                    path: '/history/offline'
+                    path: `/history/offline`
                 });
             } else {
                 // Otherwise it is either a new record or group

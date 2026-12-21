@@ -27,11 +27,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         <div>
             <textarea id="provenance-description" v-model="description"
                 placeholder="Description" maxlength="5000" rows="3"></textarea>
-            <div v-if="recordIsGroup">
+            <div v-if="recordIsGroup && !offline">
                 <input type="text" class="form-control" name="children-key" id="children-key" v-model="childKeyText"
                     placeholder="Add Children by Key (optional, comma separated list)" />
             </div>
-            <div v-if="!isChild">
+            <div v-if="!isChild && !offline">
                 <input type="text" class="form-control" name="container-key" id="container-key" v-model="groupKey"
                     placeholder="Add to Group (key, optional)" />
             </div>
@@ -41,7 +41,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                     {{ childkey1 }}{{ index !== newChildKeys.length - 1 && childkey1.endsWith(',') ? ' ' : '' }}
                 </span>
             </div>
-            <div>
+            <div v-if="!offline">
                 <h5>Image (optional)</h5>
                 <input type="file" class="form-control" accept="*" @change="onFileChange" capture="environment"
                     multiple />
@@ -54,19 +54,19 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 </span>
             </div>
             
-            <h4 class="p-1 mt-3" v-if="recordIsGroup">
+            <h4 class="p-1 mt-3" v-if="recordIsGroup && !offline">
                 <input type="checkbox" class="form-check-input" id="send-to-all-children" v-model="sendToAllChildren"/> 
                     Send to all Children
             </h4>
 
-            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecord">
+            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecord && !offline">
                 <input type="checkbox" class="form-check-input" id="recall-all" v-model="recallAll"/>
                     Recall all children
             </h4>
 
             <!-- Subscribe to notifications -->
             <div v-if="onDev">
-                <h4 class="p-1 mt-0">
+                <h4 v-if="!offline" class="p-1 mt-0">
                     <input type="checkbox" class="form-check-input" v-model="notify"/> Receive email notifications for this record
                 </h4>
 
@@ -83,7 +83,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 </div>
 
                 <!-- Subscribe to tag notifications -->
-                <h4 class="p-1 my-0">
+                <h4 v-if="!offline" class="p-1 my-0">
                     <input v-model="notifyTags" type="checkbox" class="form-check-input"/> Receive email notifications for specified tags
                 </h4>
 
@@ -105,7 +105,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         </div>
         
         <!-- Offline Banner Bottom-->
-        <Banner v-if="displayBanner" class="banner offline-banner" style="align-items: center; display: flex">
+        <Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner-bottom" style="align-items: center; display: flex">
             <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px; color: #fe9c9e;">&#9888;
             </div>
             <div style="margin-left: 10px;"><strong>You're offline:</strong> You can continue to use the site as normal. To post your changes, reopen this window when you're online again. Don't clear your cookies or close your browser, or your changes will be lost.
@@ -113,7 +113,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         </Banner>
 
         <!-- Back Online Banner -->
-        <Banner v-if="onlineBannerToggle" class="banner online-banner" style="align-items: center; display: flex">
+        <Banner v-if="onlineBannerToggle" class="banner online-banner" id="online-banner" style="align-items: center; display: flex">
             <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
             <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon. 
             <RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>.
@@ -171,7 +171,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  </template>
 
  <script lang="ts">
- import { postProvenance, getProvenance, displayOfflineBanner, displayOnlineBanner, postNotificationEmail, notifySubscribers, subscribeGroupToChildren } from '~/services/azureFuncs';
+ import { postProvenance, getProvenance, postNotificationEmail, notifySubscribers, offlineModeFeatureFlag, subscribeGroupToChildren, stashOfflineRequest } from '~/services/azureFuncs';
  import { EventBus } from '~/utils/event-bus';
  import { addChildKeys, addToGroup, notifyChildren, recallChildren } from '~/utils/descendantList';
  import { validateKey } from '~/utils/keyFuncs';
@@ -180,6 +180,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  import Banner from '../Banner.vue';
  import { useRuntimeConfig } from '#app';
  import { hiddenHasParent } from '~/pages/history/[deviceKey].vue'
+ import { detectOffline } from '~/composables/detectOffline';
 
  export default {
     data() {
@@ -203,6 +204,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             onDev: config.public.baseUrl.includes('gosqasbe') || config.public.baseUrl.includes('local'),
         }
     },
+    // For reactive boolean from detectOffline function to work in this file we define it in setup
+    setup() {
+        const displayOfflineBannerBoolean = detectOffline();
+        return {
+            displayOfflineBannerBoolean,
+        }
+    },
     props: {
         recordKey: {
             type: String,
@@ -218,8 +226,20 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             type: Boolean,
             default: false,
             required: false,
+        },
+        offline: {
+            type: Boolean,
+            default: false
         }
     },
+    watch: {
+    // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+    displayOfflineBannerBoolean(newVal, oldVal) {
+        if (oldVal === false && newVal === true) {
+            localStorage.setItem('onlineBannersDismissed', 'false')
+        }
+    }
+},
     computed: {
         uniqueChildrenKeys() {
             const uniqueValues = [...new Set(this.newChildKeys)];
@@ -230,21 +250,12 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             // The Boolean constructor returns false for "" and true for []
             return Boolean(this.deviceRecord?.children_key);
         },
-        // Controls the visibility of offline banner based on global variable displayOfflineBanner
-        displayBanner() {
-            if (displayOfflineBanner === true) {
-                return true;
-            } else {
-                return false;
-            }
-        },
-        // Controls the visibility of online banner based on global variable displayOnlineBanner
+       // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
         onlineBannerToggle() {
-            if (displayOnlineBanner === true) {
+            if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
                 return true;
-            } else {
-                return false;
-            }
+            } 
+            return false;
         },
         // Checks whether record is a child, disables 'Add to Group' field if is a child
         isChild() {
@@ -510,17 +521,18 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 
             } catch (error) {
                 // Remove the leading "Error:" text
-                let errorMessage;
-                if (error instanceof Error) {
-                    errorMessage = error.message;
-                } else {
-                    errorMessage = error;
-                }
+                const errorMessage = error instanceof Error ? error.message : error;
 
                 console.log(error)
                 console.log(errorMessage)
 
-                if (typeof errorMessage == "string" && errorMessage.includes('high volume of requests')) {
+                if (error && error.toString().includes("202")) {
+                    stashOfflineRequest(this.recordKey, "gdt-stash-queued", record);
+                    this.$snackbar.add({
+                        type: 'success',
+                        text: `Status 202: User is offline but the record has been stashed`
+                    });
+                } else if (typeof errorMessage == "string" && errorMessage.includes('high volume of requests')) {
                     this.$snackbar.add({
                         type: 'error',
                         text: `Error sending email: ${errorMessage}`

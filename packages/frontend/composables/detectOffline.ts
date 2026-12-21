@@ -1,9 +1,15 @@
 import { ref, onMounted, onUnmounted } from 'vue';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs'
 
 export function detectOffline() {
     const baseUrl = useRuntimeConfig().public.baseUrl;
     const offline = ref(false);
     let runLoop = true;
+
+    // Feature flag to turn on/off offline features, if offline features are disabled set them all to false
+    if (!offlineModeFeatureFlag) {
+        return offline;
+    }
 
     function updateOfflineStatus() {
         // When a listener detects a change in connection update our offline status
