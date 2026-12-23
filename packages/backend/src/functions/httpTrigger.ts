@@ -466,7 +466,7 @@ app.get("getBlobCreationTimestamps", {
 
 /*==============  Core Utility Functions (to remain in this file)  ============*/
 
-export async function upload(client: ContainerClient, deviceKey: Uint8Array, data: NodeJS.BufferSource, type: 'attach' | 'prov', contentType: string, timestamp: number, fileName: string | undefined, context): Promise<string> {
+export async function upload(client: ContainerClient, deviceKey: Uint8Array, data: NodeJS.BufferSource, type: 'attach' | 'prov', contentType: string, timestamp: number, fileName: string | undefined, context, offlineTimestamp?: number): Promise<string> {
     const dataHash = toHex(await sha256(data));
     let deviceID: string;
     try {
@@ -499,6 +499,7 @@ export async function upload(client: ContainerClient, deviceKey: Uint8Array, dat
                 gdthash: dataHash,
                 gdtsalt: toHex(salt as Uint8Array<ArrayBuffer>),
                 gdttimestamp: `${timestamp}`,
+                gdtofflinetimestamp: `${offlineTimestamp}`,
                 gdtname: encryptedName ? toHex(encryptedName as Uint8Array<ArrayBuffer>) : ""
             },
             blobHTTPHeaders: {
@@ -528,7 +529,8 @@ async function uploadProvenance(
     timestamp: number, 
     record: any, 
     attachments: NamedBlob[], 
-    context): Promise<{ record: string; attachments: NamedBlob[]; oversizedAttachments: string[] | undefined}> 
+    context,
+    offlineTimestamp?: number): Promise<{ record: string; attachments: NamedBlob[]; oversizedAttachments: string[] | undefined}> 
 {
 
     const attachmentIDs = new Array<string>();
@@ -592,7 +594,7 @@ async function uploadProvenance(
     const data = new TextEncoder().encode(JSON.stringify(provRecord));
     
     // Upload does throw error, to be caught by endpoint handler
-    const recordID = await upload(containerClient, deviceKey, data, "prov", "application/json", timestamp, undefined, context);
+    const recordID = await upload(containerClient, deviceKey, data, "prov", "application/json", timestamp, undefined, context, offlineTimestamp);
     return { record: recordID, attachments, oversizedAttachments: undefined};
 }
 
@@ -826,9 +828,11 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
             await upgradeProvenance(containerClient, deviceKey, context);
         }
 
-        const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number }>();
+        const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number, offlineTimestamp: number }>();
         for await (const blob of containerClient.listBlobsFlat({ prefix: `prov/${deviceID}` })) {
             const blobClient = containerClient.getBlockBlobClient(blob.name);
+            const props = await blobClient.getProperties();
+            const offlineTimestamp = parseInt(props.metadata?.["gdtofflinetimestamp"]);
             let data: Uint8Array<ArrayBuffer>;
             let timestamp: number;
             try {
@@ -851,7 +855,7 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
             const json = new TextDecoder().decode(data);
             const parsed_json = JSON.parse(json);
             const provRecord = parsed_json as ProvenanceRecord;
-            records.push({ ...provRecord, deviceID, timestamp });
+            records.push({ ...provRecord, deviceID, timestamp, offlineTimestamp });
         }
         records.sort((a, b) => b.timestamp - a.timestamp)
 
@@ -996,6 +1000,10 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
 
         // https://stackoverflow.com/questions/9756120/how-do-i-get-a-utc-timestamp-in-javascript#comment73511758_9756120
         const timestamp = new Date().getTime();
+        // A timestamp to track when a request was added to the offline queue (or undefined if created online)
+        const offlineTimestamp = formData.get("offlineTimestamp") !== ""
+            ? Number(formData.get("offlineTimestamp"))
+            : undefined;
         const attachments = new Array<NamedBlob>();
         for (const attach of formData.values()) {
             if (typeof attach === 'string') continue;
@@ -1023,7 +1031,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
 
         let body
         try {
-            body = await uploadProvenance(containerClient, deviceKey, timestamp, record, attachments, context);
+            body = await uploadProvenance(containerClient, deviceKey, timestamp, record, attachments, context, offlineTimestamp);
         } catch(error) {
             context.error('Returning with error from postProvenance(): ', error)
             if(error.cause == 400) {
