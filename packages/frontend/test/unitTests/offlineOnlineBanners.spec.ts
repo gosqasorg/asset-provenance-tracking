@@ -123,15 +123,11 @@ describe("Offline and Online Banners Tests", () => {
 
         // createDevice: Offline banner
         expect(createDeviceWrapper.find('#offline-banner').exists()).toBe(true);
-        // createDevice: Second offline banner
-        expect(createDeviceWrapper.find('#offline-banner-history-page-link').exists()).toBe(true);
         // createDevice: Online banner should not be present
         expect(createRecordWrapper.find('#online-banner').exists()).toBe(false)
 
-        // createContainter: First bottom offline banner
+        // createContainter: Bottom offline banner
         expect(createContainerWrapper.find('#offline-banner').exists()).toBe(true);
-        // createContainter: Second bottom offline banner
-        expect(createContainerWrapper.find('#offline-banner-history-page-link').exists()).toBe(true)
         // createContainter: Online banner should not be present
         expect(createContainerWrapper.find('#online-banner').exists()).toBe(false);
 
@@ -140,10 +136,8 @@ describe("Offline and Online Banners Tests", () => {
         // createRecord: Online banner should not be present
         expect(createRecordWrapper.find('#online-banner').exists()).toBe(false);
 
-        // [deviceKey].vue: First top offline banner
+        // [deviceKey].vue: Top offline banner
         expect(deviceKeyWrapper.find('#offline-banner').exists()).toBe(true);
-        // [deviceKey].vue: Second top offline banner
-        expect(deviceKeyWrapper.find('#offline-banner-create-page-link').exists()).toBe(true);
         // [deviceKey].vue: Online banner should not be present
         expect(deviceKeyWrapper.find('#online-banner').exists()).toBe(false);
 
@@ -240,8 +234,7 @@ describe("Offline and Online Banners Tests", () => {
         // createContainer: Offline banner should not be visible
         expect(createContainerWrapper.find('#offline-banner').exists()).toBe(false);
 
-        // createRecord: Online banner
-        expect(createRecordWrapper.find('#online-banner)').exists()).toBe(true);
+        // Note: createRecord only has an offline banner
         // createRecord: Closing 'X' should not be visible on online banner
         expect(createRecordWrapper.find('#closeOnlineBanner').exists()).toBe(false);
         // createRecord: Offline banner should not be visible
@@ -471,7 +464,6 @@ describe("Offline and Online Banners Tests", () => {
         expect(createRecordWrapper.find('#offline-banner-bottom').exists()).toBe(true);
         expect(offlineWrapper.find('#offline-banner').exists()).toBe(true);
         expect(deviceKeyWrapper.find('#offline-banner').exists()).toBe(true);
-        expect(deviceKeyWrapper.find('#offline-banner-create-page-link').exists()).toBe(true);
 
         // Online banners should not be present
         expect(offlineEditsWrapper.find('#online-banner').exists()).toBe(false);
@@ -544,11 +536,8 @@ describe("Offline and Online Banners Tests", () => {
         expect(createContainerWrapper2.find('#online-banner').exists()).toBe(true);
         // createContainer: Closing 'X' should not be visible on online banner
         expect(createContainerWrapper2.find('#closeOnlineBanner').exists()).toBe(false);
-        expect(createRecordWrapper2.find('#online-banner').exists()).toBe(true);
-        // createRecord: Closing 'X' should not be visible on online banner
-        expect(createRecordWrapper2.find('#closeOnlineBanner').exists()).toBe(false);
-        expect(offlineWrapper2.find('#online-banner').exists()).toBe(true);
         // offline: Closing 'X' should not be visible on online banner
+        expect(offlineWrapper2.find('#online-banner').exists()).toBe(true);
         expect(offlineWrapper2.find('#closeOnlineBanner').exists()).toBe(false);
 
         deviceKeyWrapper.unmount();

@@ -663,7 +663,7 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
 
     // Click on all the dismiss buttons while the worker is in the process of creating our queued record
     // Click on 'Dismiss edit' button to clear that specific published edit
-    await wrapper.find('#offline-edits-container > div:nth-of-type(3) > .key-box > button:nth-of-type(2)').trigger('click');
+    await wrapper.find('#offline-edits-container > div:nth-of-type(4) > .key-box > button:nth-of-type(2)').trigger('click');
 
     // Click 'Dismiss edit' button again to confirm
     await wrapper.find('.confirm-dismiss').trigger('click');
