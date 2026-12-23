@@ -266,7 +266,7 @@ export function validateRecordJSON(json: any, context) {
         children_key: z.union([z.string(), z.array(z.string())]),
         children_name: z.array(z.string()).optional(),  // Only groups may have children name
         hasParent: z.boolean().optional(),
-        isPublicKey: z.boolean().optional()
+        isPublicRecord: z.boolean().optional()
     });
 
     try {
@@ -796,6 +796,34 @@ export function errorHandler(functionName, error, context) {
   }
 }
 
+/*=================  Endpoints  =====================*/
+
+/* ----- API Endpoints Section 1/2: Functions ----- */
+// Function to upgraded record field
+function upgradeRecordField(cloneRecord: any, legacyFields: string[], currentField: string) {
+    // Check if record has any of the legacyFields we want to upgrade. If none are found return false
+    const presentFieldKeys = legacyFields.filter(k => cloneRecord.hasOwnProperty(k));
+    if (presentFieldKeys.length == 0) return false; 
+
+    // If the cloned Record doesn't already have the updated field, then we create it and assign it the value
+    if (!cloneRecord.hasOwnProperty(currentField)) {
+        cloneRecord[currentField] = cloneRecord[presentFieldKeys[0]]
+    }
+
+    // Then remove the old field from the cloneRecord
+    for (const k of presentFieldKeys) delete cloneRecord[k];
+    return true;
+}
+
+export function upgradeProvenanceRecordFields(record: any): {upgradedRecord: any, converted: boolean} {
+    const recordClone = {...record}
+    const changeIsKey = upgradeRecordField(recordClone, ["isReportingKey", "isPublicKey"], "isPublicRecord")
+    const changeKey = upgradeRecordField(recordClone, ["reportingKey", "publicKey"], "publicRecord")
+
+    // Take the cloned and whether it's beeing converted or not.
+    return {upgradedRecord: recordClone, converted: changeIsKey || changeKey}  // Placeholder for future implementation
+}
+
 export async function getProvenance(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     try{
         context.log("Entering getProvenance()")
@@ -809,6 +837,8 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
             return { status: 400, body: error.message };
         }
 
+        // Records that had legacy fields and need to be rewritten in storage once we're done reading
+        const pendingUpgrades = [];
         context.log(`getProvenance`, { accountName, deviceKey: request.params.deviceKey, deviceID });
 
         const containerExists = await containerClient.exists();
@@ -851,8 +881,36 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
             const json = new TextDecoder().decode(data);
             const parsed_json = JSON.parse(json);
             const provRecord = parsed_json as ProvenanceRecord;
-            records.push({ ...provRecord, deviceID, timestamp });
+            // When we grab a record, we upgrade it's legacy fields to the new fields
+            console.log("Grabbing Record")
+            const { upgradedRecord, converted } = upgradeProvenanceRecordFields(provRecord.record);
+            // Always return the upgraded version to the client, even if saving it back below fails
+            records.push({ ...provRecord, record: upgradedRecord, deviceID, timestamp });
+
+            // queue the record to be saved back to storage if its converted
+            if (converted) {
+                console.log("record converted")
+                pendingUpgrades.push({ blobName: blob.name, timestamp, attachments: provRecord.attachments, upgradedRecord})
+            }
         }
+
+        for (const pending of pendingUpgrades) {
+            try {
+                // rebuild the prov object with the same shape
+                const upgradedProv = {record: pending.upgradedRecord, attachments: pending.attachments}
+                const data = new TextEncoder().encode(JSON.stringify(upgradedProv));
+
+                // upload the upgraded record as a new blob.
+                await upload(containerClient, deviceKey, data, "prov", "application/json", pending.timestamp, undefined, context);
+
+                // delete the old blob after successfully uploading the new one
+                await containerClient.getBlockBlobClient(pending.blobName).delete();
+                console.log("Successful record conversion")
+            } catch (error){
+                context.error(`Failed to upgrade fields in blob ${pending.blobName}: ${error}`);
+            }
+        }
+
         records.sort((a, b) => b.timestamp - a.timestamp)
 
         context.log("Returning successfully from getProvenance()")
@@ -874,8 +932,8 @@ export function encodeAttachmentFilename(filename: string) : {fallback: string; 
     fallback = fallback.trim() || 'attachment'; // incase filename is empty
     
     return { fallback, encoded };
-}
 
+}
 
 export async function getAttachment(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     const decryptedBlob = await getDecryptedBlob(request, context);
@@ -947,7 +1005,7 @@ async function getBrowserStats(request: HttpRequest, context: InvocationContext)
         return { body: "Error fetching browser stats", status: 500 }
     }
 }
-
+ 
 export async function getVersion(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     // This is a simple function that returns the version of the server.
     return { 
@@ -960,7 +1018,6 @@ async function getConnectionStatus(request: HttpRequest, context: InvocationCont
     // This is a simple function that will return undefined if we're offline and 200 otherwise
     return { status: 200 };
 }
-
 
 // --- POSTS --- //
 
@@ -1074,7 +1131,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
     }
 }
 
-
+// Send to All Children: Send new record's tags and description to all children
 export async function notifyChildren(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     /*
     // Send to All Children: Send new record's tags and description to all children
@@ -1104,8 +1161,8 @@ export async function notifyChildren(request: HttpRequest, context: InvocationCo
                 let getKey = await fetch(`${baseUrl}${key}`);
                 const keyProvenance = await getKey.json();
 
-                // Make sure key is NOT a public key (public keys do not have the ability to recieve records from the group)
-                if (!keyProvenance[0].record.isPublicKey) {
+                // Make sure key is NOT a public record (public records do not have the ability to recieve records from the group)
+                if (!keyProvenance[0].record.isPublicRecord) {
                     let uniqueChildKeys = deduplicateKeys(keyProvenance[0].record.children_key);
 
                     if (uniqueChildKeys.includes(deviceKey.toString())) {
@@ -1208,9 +1265,8 @@ export async function recall(request: HttpRequest, context: InvocationContext): 
                 let getKey = await fetch(`${baseUrl}${key}`);
                 const keyProvenance = await getKey.json();
 
-
-                // Make sure key is NOT a public key (public keys do not have the ability to recall)
-                if (!keyProvenance[0].record.isPublicKey) {
+                // Make sure key is NOT a public record (public records do not have the ability to recall)
+                if (!keyProvenance[0].record.isPublicRecord) {
 
                     let uniqueChildKeys = deduplicateKeys(keyProvenance[0].record.children_key);
                     if (uniqueChildKeys.includes(deviceKey.toString())) {
@@ -1719,7 +1775,7 @@ async function notifySubscribersHandler(request: HttpRequest, context: Invocatio
     }
 }
 
-async function createChild(context: InvocationContext, description: string, custom_title: string, tags: string[] = [], isPublicKey: boolean = false ) {
+async function createChild(context: InvocationContext, description: string, custom_title: string, tags: string[] = [], isPublicRecord: boolean = false ) {
     /* 
     Note to self: Curious that since children are created before the group parent (implied by groups taking the 
     list of child keys), hasParent is set before the parent exists. What if parent creation fails? Retries don't
@@ -1741,7 +1797,7 @@ async function createChild(context: InvocationContext, description: string, cust
             children_key: "",
             tags: tags,
             hasParent: true,
-            isPublicKey: isPublicKey
+            isPublicRecord: isPublicRecord
         }));
 
         // https://developer.mozilla.org/en-US/docs/Web/API/Response
@@ -1759,7 +1815,7 @@ async function createChild(context: InvocationContext, description: string, cust
     }
 }
 
-async function createChildren(context, description: string, number_of_children: number,  custom_child_titles: string[], hasPublicKey: boolean, tags: string[] = []) {
+async function createChildren(context, description: string, number_of_children: number,  custom_child_titles: string[], hasPublicRecord: boolean, tags: string[] = []) {
     const childrenKeys = []  // Named to correspond with metadatum name expected by frontend
     let thisChild;
     
@@ -1770,10 +1826,10 @@ async function createChildren(context, description: string, number_of_children: 
         childrenKeys.push(thisChild)
     }
 
-    if (hasPublicKey){
-        const publicTags = [...tags, "publickey"]
-        thisChild = await createChild(context,description,"Public Key", publicTags, true)
-        if(thisChild){ // checks to see that public key was made.
+    if (hasPublicRecord){
+        const publicTags = [...tags, "publicrecord"]
+        thisChild = await createChild(context,description,"Public Record", publicTags, true)
+        if(thisChild){ // checks to see that public record was made.
             childrenKeys.push(thisChild)
         }
     }
@@ -1781,7 +1837,7 @@ async function createChildren(context, description: string, number_of_children: 
     return childrenKeys; 
 }
 
-async function createGroup(context, name, description, n_children: number = 0, custom_child_titles: string[], hasPublicKey: boolean, tags: string[], attachments: NamedBlob[] = []) {
+async function createGroup(context, name, description, n_children: number = 0, custom_child_titles: string[], hasPublicRecord: boolean, tags: string[], attachments: NamedBlob[] = []) {
     const frontendUrl = process.env['frontend_url'];
     const backendUrl = process.env['backend_url'];
 
@@ -1802,8 +1858,8 @@ async function createGroup(context, name, description, n_children: number = 0, c
         }
     };
     // Create children first
-    let childKeys = await createChildren(context, description, n_children, custom_child_titles, hasPublicKey, tags)
-    let totalChildren = n_children + (hasPublicKey ? 1 : 0)
+    let childKeys = await createChildren(context, description, n_children, custom_child_titles, hasPublicRecord, tags)
+    let totalChildren = n_children + (hasPublicRecord ? 1 : 0)
     if (childKeys.length !== totalChildren) {
         throw new Error(`Failed to create all child records: expected ${totalChildren}, got ${childKeys.length}`, { cause: 500 });
     }
@@ -1811,9 +1867,9 @@ async function createGroup(context, name, description, n_children: number = 0, c
     const groupKey = await makeEncodedDeviceKey()
     const groupFormData = new FormData();
 
-    let public_key = '';
-    if(hasPublicKey){
-        public_key = childKeys.at(-1);
+    let public_record = '';
+    if(hasPublicRecord){
+        public_record = childKeys.at(-1);
     }
 
     groupFormData.append("provenanceRecord", JSON.stringify({
@@ -1823,10 +1879,10 @@ async function createGroup(context, name, description, n_children: number = 0, c
         number_of_children: n_children,
         children_key: childKeys,   
         children_name: custom_child_titles,
-        ...(public_key ? { publicKey: public_key } : {}), // only gets added if public key is present
+        ...(public_record ? { publicRecord: public_record } : {}), // only gets added if public record is present
         tags: tags,         
         hasParent: false,
-        isPublicKey: false
+        isPublicRecord: false
     })); context.log(groupFormData)
 
     for (const attachment of attachments) {
@@ -1852,30 +1908,18 @@ const GroupCreationOrderSchema = z.object({
     deviceName: z.string(),
     description: z.string(),
     tags: z.array(z.string()).optional(),
-    publicKey: z.string().optional(),
+    publicRecord: z.string().optional(),
     number_of_children: z.number().optional(),
-    hasPublicKey: z.boolean().optional(),
+    hasPublicRecord: z.boolean().optional(),
     custom_record_titles: z.array(z.string()).optional(),
     children_name: z.array(z.string()).optional(),
-    create_public_key: z.boolean().optional()
+    create_public_record: z.boolean().optional()
 });
 
-export async function createGroupHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
 
+export async function createGroupHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     context.log('Entering createGroupHandler')
 
-    const GroupCreationOrderSchema = z.object({
-        deviceName: z.string(),
-        description: z.string(),
-        tags: z.array(z.string()).optional(),
-        publicKey: z.string().optional(),
-        number_of_children: z.number().optional(),
-        hasPublicKey: z.boolean().optional(),
-        custom_record_titles: z.array(z.string()).optional(),
-        children_name: z.array(z.string()).optional(),
-        create_public_key: z.boolean().optional()
-    });  
-      
     try{
         context.error(request.headers.get('content-type')) // dev
         const attachments: NamedBlob[] = [];
@@ -1897,10 +1941,10 @@ export async function createGroupHandler(request: HttpRequest, context: Invocati
         let title = theRequest['deviceName']
         let description = theRequest['description']
         let n_children = theRequest['number_of_children']
-        let hasPublicKey = theRequest['hasPublicKey']
+        let hasPublicRecord = theRequest['hasPublicRecord']
         let tags = theRequest['tags']
         let custom_child_titles = theRequest['children_name']
-        let theGroupRecordPageUrl = await createGroup(context, title, description, n_children, custom_child_titles, hasPublicKey, tags, attachments)
+        let theGroupRecordPageUrl = await createGroup(context, title, description, n_children, custom_child_titles, hasPublicRecord, tags, attachments)
         context.log(theGroupRecordPageUrl)
 
         context.log('Returning successfully from createGroupHandler')
@@ -2026,7 +2070,7 @@ async function createRecord(context, name, description, tags, attachments) {
             tags: tags,
             children_key: '',
             hasParent: false,
-            isPublicKey: false,
+            isPublicRecord: false,
         };
 
         // use uploadProvenance to post the record and any attachments
@@ -2060,23 +2104,12 @@ const RecordCreationOrderSchema = z.object({
     children_key: z.union([z.string(), z.array(z.string())]),
     children_name: z.array(z.string()).optional(),
     hasParent: z.boolean().optional(),
-    isPublicKey: z.boolean().optional(),
+    isPublicRecord: z.boolean().optional(),
     tags: z.array(z.string()).optional(),
 });
 
 export async function createRecordHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     context.log('Entering createRecordHandler')
-
-    const RecordCreationOrderSchema = z.object({
-        blobType: z.string().optional(),
-        deviceName: z.string(),
-        description: z.string(),
-        children_key: z.union([z.string(), z.array(z.string())]),
-        children_name: z.array(z.string()).optional(),
-        hasParent: z.boolean().optional(),
-        isPublicKey: z.boolean().optional(),
-        tags: z.array(z.string()).optional(),
-    });
 
     try{
         const formData = await request.formData();

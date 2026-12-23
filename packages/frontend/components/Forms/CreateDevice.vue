@@ -144,7 +144,7 @@ export default {
             tags: [] as string[],
             emailTags: [] as string[],  // tags for specified tag signup
             children_key: '',
-            isPublicKey: false, // states whether this device is a reporting key
+            isPublicRecord: false, // states whether this device is a reporting key
             hasParent: false, // states whether a record is contained within a box/container
             pictures: [] as File[] | null,
             isSubmitting: false,  // bool to check that form is submitted
@@ -173,7 +173,7 @@ export default {
 
         // Only fill in stashed information if we redirected from the offline edits page
         if (isGroup === "false" && JSON.stringify(this.stashedRecord) !== '{}' && previousUrl === "/offline-edits") {
-            this.isPublicKey = this.stashedRecord["data"].isPublicKey
+            this.isPublicRecord = this.stashedRecord["data"].isPublicRecord
             this.hasParent = this.stashedRecord["data"].hasParent
             this.deviceKey = sessionStorage.getItem("gdt-redirect-key") || '';
             this.name = this.stashedRecord["data"].deviceName
@@ -260,7 +260,7 @@ export default {
                     tags: this.tags,
                     children_key: '',
                     hasParent: this.hasParent,
-                    isPublicKey: this.isPublicKey,
+                    isPublicRecord: this.isPublicRecord,
                 }
                 const response = await postProvenance(this.deviceKey, record, this.pictures || []);
 

@@ -67,7 +67,7 @@ paths:
                     tags:
                       type: string array
                       example: ["tag1", "tag2"]
-                    hasPublicKey:
+                    hasPublicRecord:
                       type: boolean
                       example: true
                 attachments:
