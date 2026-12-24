@@ -694,15 +694,16 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
 }, 40000);
 
 describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() => {
-  // Turn off any previous instances of the worker
-  localStorage.clear();
-
-  // Wait for the worker to restart
-  offlineQueueConsumerWorker();
-  await vi.waitFor(() => expect(localStorage.getItem('gdt-offline-worker-active')).toBe('true'), { timeout: 20000, interval: 50 });
-  
   it ("Create And Read Record with Worker Running in the Background", async() => {
     resetStashValues();
+
+    // Turn off the worker from the previous test (don't want overlap in case earlier tests fail)
+    localStorage.setItem('gdt-offline-worker-active', 'false');
+    await new Promise((r) => setTimeout(r, 6000));
+
+    // Wait for the worker to restart
+    offlineQueueConsumerWorker();
+    await vi.waitFor(() => expect(localStorage.getItem('gdt-offline-worker-active')).toBe('true'), { timeout: 20000, interval: 50 });
 
     // Create a record to POST
     let [key, formData] = await createRequest(
@@ -736,7 +737,7 @@ describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() =
       console.log("offlineQueueConsumerWorker Test: getProvenance threw an error", error);
       expect.fail("Expected getProvenance to not throw an error");
     }
-  });
+  }, 40000);
 
   it ("Create and Read Record with Worker Actively Working in the Background", async() => {
     resetStashValues();
