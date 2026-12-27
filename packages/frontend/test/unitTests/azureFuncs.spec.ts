@@ -772,11 +772,13 @@ describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() =
     let queuedRecord2 = JSON.parse(queuedFormData2.get("provenanceRecord") as string);
     let queuedRecord3 = JSON.parse(queuedFormData3.get("provenanceRecord") as string);
 
-    // Mock fetch to successfully post
-    mockFetch.mockResolvedValueOnce({ok: true, status: 200, json: () => Promise.resolve(queuedRecord1)})
-      .mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(record)});
+    mockFetch.mockImplementation(async () => { 
+      // Mock fetch with a delay so that the queue doesn't empty instantly
+      await new Promise((r) => setTimeout(r, 100));
+      return {ok: true, status: 200, json: () => Promise.resolve(record)};
+    })
 
-    // Add multiple records to the queue and wait for the worker to start creating the first one
+    // Add multiple records to the queue and wait for the worker to create the first one
     localStorage.setItem("gdt-stash-queued",
       JSON.stringify([{
         key: queuedKey1,
@@ -792,7 +794,9 @@ describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() =
         timestamp: 1797107555100
       }])
     );
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled(), { timeout: 10000, interval: 50 });
+    
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBe(2), { timeout: 20000, interval: 50 });
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
 
     // Attempt to POST the record/entry and confirm it was successful
     try {
@@ -812,6 +816,9 @@ describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() =
        {"record": record, "attachments": [], "timestamp": 1797107555098}]
     )});
 
+    // Make sure the queue is not empty and that records are still being made
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
+
     // Attempt to GET the record and confirm it was successful
     try {
       const response = await getProvenance(key);
@@ -823,8 +830,9 @@ describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() =
     }
 
     // Confirm that some of the queued records were created to make sure the worker was running in the background
-    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).not.toBe(3);
-  });
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeLessThan(3);
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
+  }, 30000);
 
   it ("Create and Read Group with Worker Running in the Background", async() => {
     resetStashValues();
@@ -938,11 +946,13 @@ describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() =
     let queuedRecord2 = JSON.parse(queuedFormData2.get("provenanceRecord") as string);
     let queuedRecord3 = JSON.parse(queuedFormData3.get("provenanceRecord") as string);
 
-    // Mock fetch to successfully post
-    mockFetch.mockResolvedValueOnce({ok: true, status: 200, json: () => Promise.resolve(queuedRecord1)})
-      .mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(queuedRecord2)});
+    mockFetch.mockImplementation(async () => { 
+      // Mock fetch with a delay so that the queue doesn't empty instantly
+      await new Promise((r) => setTimeout(r, 100));
+      return {ok: true, status: 200, json: () => Promise.resolve(queuedRecord1)};
+    })
 
-    // Add multiple records to the queue and wait for the worker to start creating the first one
+    // Add multiple records to the queue and wait for the worker to create the first one
     localStorage.setItem("gdt-stash-queued",
       JSON.stringify([{
         key: queuedKey1,
@@ -958,7 +968,9 @@ describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() =
         timestamp: 1797107555100
       }])
     );
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled(), { timeout: 10000, interval: 50 });
+    
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBe(2), { timeout: 20000, interval: 50 });
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
 
     // Attempt to POST and confirm it was successful
     try {
@@ -977,6 +989,15 @@ describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() =
       console.log("offlineQueueConsumerWorker Test: postProvenance threw an error", error);
       expect.fail("Expected postProvenance to not throw an error");
     }
+
+    mockFetch.mockImplementation(async () => { 
+      // Mock fetch with a delay so that the queue doesn't empty instantly
+      await new Promise((r) => setTimeout(r, 100));
+      return {ok: true, status: 200, json: () => Promise.resolve(queuedRecord1)};
+    })
+
+    // Make sure the queue is not empty and that records are still being made
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
 
     // Attempt to GET the group/child and confirm it was successful
     try {
@@ -1001,6 +1022,7 @@ describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() =
     }
 
     // Confirm that some of the queued records were created to make sure the worker was running in the background
-    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).not.toBe(3);
-  });
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeLessThan(3);
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
+  }, 30000);
 });
