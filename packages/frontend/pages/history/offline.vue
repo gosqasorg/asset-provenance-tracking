@@ -35,11 +35,11 @@ their items while offline.
                 <div class="my-4 text-iris fs-1">
                 <p class="text-bold mb-0 device-name">Asset History Records</p>
                 <h1 class="mt-1 mb-1" style="word-break: break-word;">
-                    Offline: Add to Existing Record
+                    Offline Updates
                 </h1>
                 </div>
                 <div class="rec">
-                    <span style="word-break: break-word;">This page allows you to add new record entries to existing keys while offline. Create entries here and they will be stored until you are back online, at which point they will be created automatically. If you want to scan a QR while offline please use the button below.</span>
+                    <span style="word-break: break-word;">This page allows you to add updates to records while offline. Create entries here to store them until you are back online. Entries will be created automatically the next time you visit the site online. To scan a QR use the button below or on the GOSQAS homepage.</span>
                 </div>
             </div>
             </section>
