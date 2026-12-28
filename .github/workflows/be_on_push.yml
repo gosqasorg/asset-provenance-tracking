@@ -53,8 +53,8 @@ jobs:
 
     - name: Run Backend Unit Tests
       env: 
-        KEY1: ${{ secrets.CONTENT_MODERATION_KEY_1 }}
-        ENDPOINT: ${{ secrets.CONTENT_MODERATION_ENDPOINT }}
+        CONTENT_MODERATION_KEY_1: ${{ secrets.CONTENT_MODERATION_KEY_1 }}
+        CONTENT_MODERATION_ENDPOINT: ${{ secrets.CONTENT_MODERATION_ENDPOINT }}
       working-directory: packages/backend
       run: npm run unittest
 
