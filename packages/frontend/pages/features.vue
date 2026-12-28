@@ -133,7 +133,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         <h1>Impact</h1>
         <div class="row"> 
             <p>
-                Global Distributed Tracking is used around the world. Take a look <a class="link" href="/heatmap">here</a>.
+                Our services are used around the world. From manufacturing, to hospitals, to humanitarian aid, GDT supports supply chains that save lives.
+                Take a look <a class="link" href="/heatmap">here</a>.
             </p>
         </div>
         <learn_more></learn_more>
