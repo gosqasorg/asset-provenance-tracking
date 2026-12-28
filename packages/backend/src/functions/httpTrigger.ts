@@ -359,6 +359,7 @@ async function endpointLivenessChecker(livenessTimer: any, context: InvocationCo
     }
 
     try {
+        // Create groups/records for later tests
         const group = {
             deviceName: "Endpoint Test Group",
             description: "Testing our endpoints",
