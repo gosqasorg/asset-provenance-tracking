@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "prepare": "git config core.hookspath .githooks",
-    "build": "esbuild src/functions/httpTrigger.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/src/functions/httpTrigger.js --external:@azure/functions-core --external:net --external:http --external:https --external:tls --external:util --external:os --external:fs --external:path --external:crypto --external:sharp --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
+    "build": "esbuild src/functions/httpTrigger.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/src/functions/httpTrigger.js --external:@azure/functions-core --external:net --external:http --external:https --external:tls --external:util --external:os --external:fs --external:path --external:crypto --external:sharp --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\" --external:@azure/functions",
     "watch": "tsc -w",
     "clean": "rimraf dist",
     "prestart": "npm run clean && npm run build",
@@ -26,12 +26,13 @@
     "@azure/functions": "^4.0.1",
     "@azure/identity": "^4.13.1",
     "@azure/storage-blob": "^12.24.0",
+    "@img/sharp-wasm32": "0.35.3",
     "@types/js-yaml": "^4.0.9",
     "@urlpack/base58": "^2.0.1",
     "bs58": "^5.0.0",
     "dotenv": "^16.4.5",
     "json5": "^2.2.3",
-    "sharp": "^0.35.3",
+    "sharp": "0.35.3",
     "zod": "^4.1.12"
   },
   "devDependencies": {
