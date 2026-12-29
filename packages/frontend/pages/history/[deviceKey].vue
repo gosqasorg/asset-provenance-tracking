@@ -21,10 +21,17 @@ their items.
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
+import { detectOffline } from '~/composables/detectOffline.js';
+import { offlineModeFeatureFlag } from '~/services/azureFuncs'
 
 const route = useRoute();
 const recordKey = route.params.deviceKey as string;
 const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}`;
+
+let offline = ref(false);
+if (offlineModeFeatureFlag){
+	offline = detectOffline();
+}
 </script>
 
 <template>
@@ -54,8 +61,9 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 		</div>
 
 		<!-- When the screen size is less than md (< 768px ) -->
-		<div class="dropdown d-md-none nav-line">
-		<button class="btn text-left rounded-0 jump-sec" type="button" id="jump-to-mobile" data-bs-toggle="dropdown"
+		<div class="dropdown d-md-none">
+		<button class="btn text-left rounded-0 jump-sec nav-line" type="button" id="jump-to-mobile" data-bs-toggle="collapse"
+			data-bs-target="#jump-to-section-menu"
 			aria-controls="toggle" aria-expanded="false"
 			style="border: none; font-size: 18px; text-align: left; border-bottom: 3px; padding-left: 0px;">
 			<i id="toggle-right" class="fa fa-angle-right"></i>
@@ -63,7 +71,7 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 			Jump to section
 		</button>
 
-		<ul class="dropdown-menu rounded-0 border-0" style="width:95%; padding: 7px 34px;"
+		<ul id="jump-to-section-menu" class="collapse collapse-menu rounded-0 border-0" style="width:100%; padding: 7px 34px; margin-bottom: 0px;"
 			aria-labelledby="dropdownMenuButton">
 			<li id="dropdown-item" style="padding: 7px" v-for="header in headers" :key="header">
 			<a :href="'#' + header.id" class="py-2 h-mobile" id="item-link">{{ header.name }}</a>
@@ -79,29 +87,22 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 			class="left-col">
 
 			<!-- Offline Banner Top-->
-			<Banner v-if="displayBanner" class="banner offline-banner" style="align-items: center; display: flex">
+			<Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner history-banner" id="offline-banner" style="align-items: center; display: flex">
 				<div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px;color: #fe9c9e;">&#9888;
 				</div>
-				<div style="margin-left: 10px;"><strong>You're offline:</strong> Connect to the internet to view the most recent version of this page. Your changes
-				will not be posted until you revisit this page while online.
+				<div style="margin-left: 10px;"><strong>You're offline:</strong> 
+					Connect to the internet to view the most recent version of this page. To post your changes once online, visit any page on our site. To add to existing provenance records while offline, visit our 
+					<RouterLink to="/history/offline" @click.prevent="sendRecordKey" class="banner-link">Offline Updates page</RouterLink>.
 				</div> 
 			</Banner>
 
-			<!-- Banner to Offline History Create Page -->
-			<Banner v-if="displayBanner" class="banner offline-banner" style="margin-top: 10px; align-items: center; display: flex">
-				<div class="danger-symbol" style="font-size: 27px; margin-left: -10px; color: #fe9c9e; justify-content: center;">&#9888;
-				</div>
-				<div style="margin-left: 10px;"><strong>You're offline:</strong> To add to existing provenance records while offline go to our <RouterLink to="/history/offline" @click.prevent="sendRecordKey" class="banner-link">offline creation page</RouterLink>.
-				</div>
-			</Banner>
-
 			<!-- Back Online Banner -->
-			<Banner v-if="onlineBannerToggle" class="banner online-banner" style="align-items: center; display: flex">
+			<Banner v-if="onlineBannerToggle" class="banner online-banner history-banner" id="online-banner" style="align-items: center; display: flex">
                 <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
-                <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon. 
-				<RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>.
+                <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon.
+					<br><RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>
 				</div>
-            </Banner>
+      </Banner>
 
 			<section id="device-details" class="details-container">
 			<div class="record-description">
@@ -133,13 +134,15 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 			</section>
 
             <div class="action-buttons">
-	        	<button class="btn notif-btn" data-bs-toggle="modal" data-bs-target="#notifModal">Get email notifications</button>
+	        	<button v-if="!offline" class="btn notif-btn" data-bs-toggle="modal" data-bs-target="#notifModal">Get email notifications</button>
 
 				<ProvenanceDownloadDropdown
 					:downloadQRCodeMethod="downloadQRCode"
 					:downloadQRCodeWithTextMethod="downloadQRCodeWithText"
 					:showWithTextMethod="showWithText"
-					:resetToDefaultMethod="resetToDefaultImage">
+					:resetToDefaultMethod="resetToDefaultImage"
+					:font-size="20"
+					:height="66">
 				</ProvenanceDownloadDropdown>
 
 
@@ -169,7 +172,7 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
               <ProvenanceFeed :recordKey="_recordKey" :provenance="deviceCreationRecord" />
             </section>
             <section id="create-record">
-              <ProvenanceCreateRecord :deviceRecord="deviceRecord" :recordKey="_recordKey" :hasRecalledRecord="hasRecalledRecord" />
+              <ProvenanceCreateRecord :deviceRecord="deviceRecord" :recordKey="_recordKey" :hasRecalledRecord="hasRecalledRecord" :offline="offline" />
             </section>
 
 			<section id="child-keys">
@@ -190,15 +193,15 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 				<div> <a :href="`/history/${deviceRecord?.publicKey}`">{{ deviceRecord?.publicKey }}</a></div>
 			</div>
 			<div v-if="(childKeys?.length > 0) || hasPublicKey">
-				<div> Child Keys:
+				<div style="margin-bottom: 27px;"> Child Keys:
 				<div>
 					<KeyList v-bind:keys="childKeys" />
 				</div>
 				</div>
-				<CsvFile :recordKey="_recordKey"></CsvFile>
+				<CsvFile v-if="!offline" :recordKey="_recordKey"></CsvFile>
 			</div>
 			
-			<ProvenanceCSV :recordKey="_recordKey"></ProvenanceCSV>
+			<ProvenanceCSV v-if="!offline" :recordKey="_recordKey"></ProvenanceCSV>
 			</section>
 
 		</div>
@@ -215,7 +218,7 @@ const qrCodeUrl = `${useRuntimeConfig().public.frontendUrl}/history/${recordKey}
 </template>
 
 <script lang="ts">
-import { getProvenance, displayOnlineBanner, displayOfflineBanner, offlineModeFeatureFlag } from '~/services/azureFuncs';
+import { getProvenance } from '~/services/azureFuncs';
 import { ref } from 'vue'
 import KeyList from '~/components/KeyList.vue';
 import Banner from '~/components/Banner.vue';
@@ -264,32 +267,22 @@ data() {
         onDev: config.public.baseUrl.includes('gosqasbe') || config.public.baseUrl.includes('local'),
 		provenance: [] as any[],
 		hasParent: false,
-		hasRecalledRecord: false
+		hasRecalledRecord: false,
+		displayOfflineBannerBoolean: detectOffline()
+
 	}
 },
-computed: {
-    // Controls the visibility of offline banner based on global variable displayOfflineBanner
-	displayBanner() {
-		if (displayOfflineBanner === true && offlineModeFeatureFlag) {
-			return true;
-		} else {
-			return false;
+watch: {
+	// Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+	displayOfflineBannerBoolean(newVal, oldVal) {
+		if (oldVal === false && newVal === true) {
+			localStorage.setItem('onlineBannersDismissed', 'false')
 		}
-	},
-    // Controls the visibility of online banner based on global variable displayOnlineBanner
-    onlineBannerToggle() {
-        if (displayOnlineBanner === true) {
-            return true;
-        } else {
-            return false;
-        }
-    },
-	
+	}
 },
 async mounted() {
 	try {
         const route = useRoute();
-
         // grab token and code from params for email verif
         const token = route.query.token as string;
         const code = route.query.code as string;
@@ -344,6 +337,15 @@ beforeUnmount() {
 	}
 	this.isCreating = false;
 	});
+},
+computed: {
+	// Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
+	onlineBannerToggle() {
+		if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
+			return true;
+		} 
+		return false;
+	},
 },
 methods: {
 	sendRecordKey() {
@@ -745,6 +747,39 @@ a:visited {
   border: none;
 }
 
+.banner-link {
+  font-size: 16px;
+  line-height: 1.5;
+  text-decoration: underline !important;
+}
+
+.history-banner {
+	margin-top: 24px;
+}
+
+.collapse-menu {
+	list-style-type: none;
+}
+
+.nav-line {
+	width: 100%;
+}
+
+#item-link:active,
+#item-link:hover {
+	font-weight: bold;
+}
+
+@media (min-width: 768px) {
+    .banner-link {
+        font-size: 18px;
+    }
+
+	.history-banner {
+		margin-top: 36px;
+	}
+}
+
 /* Dark mode version*/
 lightDarkResponsiveText {
 	color: #FFFFFF;
@@ -793,12 +828,12 @@ h1 {
 	color: #FFFFFF;
 }
 
-.dropdown-menu {
+.collapse-menu {
 	background-color: #1E2019;
 }
 
 .nav-line {
-	border-bottom: 2px solid #CCECFD;
+	border-bottom: 2px solid #CCECFD !important;
 }
 
 .scroll {
@@ -860,7 +895,7 @@ h1 {
 }
 
 .banner-link {
-	color: #CCECFD;
+	color: white;
 }
 }
 
@@ -888,12 +923,12 @@ h1 {
 	color: #1E2019;
 }
 
-.dropdown-menu {
+.collapse-menu {
 	background-color: #F1F5F9;
 }
 
 .nav-line {
-	border-bottom: 2px solid #4E3681;
+	border-bottom: 2px solid #4E3681 !important;
 }
 
 .scroll {
@@ -940,7 +975,7 @@ h1 {
 }
 
 .banner-link {
-	color: #4E3681;
+	color: black;
 }
 }
 </style>

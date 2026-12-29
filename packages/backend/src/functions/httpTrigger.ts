@@ -1,4 +1,4 @@
-// Working
+ // Working
 import bs58 from 'bs58';
 import JSON5 from 'json5';
 import * as z from "zod";
@@ -104,7 +104,7 @@ export function decodeKey(key: string): Uint8Array<ArrayBuffer> {
         case 32:
             return theKey as Uint8Array<ArrayBuffer>
         default:
-            throw new Error(`Invalid Key Length ${theKey.length}`);
+            throw new Error(`Invalid Key Length ${theKey.length}`, { cause: 400 });
     }
 }
 
@@ -421,14 +421,53 @@ app.timer('livenessChecker', {
     handler: livenessChecker,
 })
 
+/*
+// Timer trigger to refresh usage stats every hour, and on startup.
+app.timer('refreshUsageStats', {
+    schedule: '0 0 * * * *',
+    runOnStartup: true,
+    handler: (myTimer, context) => { usageStatsCache.usageRefresh(context) },
+});
+
 
 /* ===============================================================
    ============= Section 2 of 2: API =============================
 /* =============================================================== */
 
+
+
+// Dev
+let theStatistics
+let theStatisticsUpdatedTimestamp
+
+
+
+export async function getBlobCreationTimestampsHandler(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('getBlobCreationTimestampsHandler: Called')
+
+    context.log('getBlobCreationTimestampsHandler: attempting to get statistics')
+    let statsResponse = await usageStatsCache.getBlobCreationTimestamps(context)
+
+    context.log('getBlobCreationTimestampsHandler: Success. Got timestamps. Returning.')
+
+    return {
+        jsonBody: statsResponse.data,
+        status: statsResponse.status,
+        headers: { "Content-Type": "application/json"}
+    };
+};
+
+
+
+app.get("getBlobCreationTimestamps", {
+    authLevel: 'anonymous',
+    route: 'getBlobCreationTimestamps',
+    handler: getBlobCreationTimestampsHandler
+})
+
 /*==============  Core Utility Functions (to remain in this file)  ============*/
 
-export async function upload(client: ContainerClient, deviceKey: Uint8Array, data: NodeJS.BufferSource, type: 'attach' | 'prov', contentType: string, timestamp: number, fileName: string | undefined, context): Promise<string> {
+export async function upload(client: ContainerClient, deviceKey: Uint8Array, data: NodeJS.BufferSource, type: 'attach' | 'prov', contentType: string, timestamp: number, fileName: string | undefined, context, offlineTimestamp?: number): Promise<string> {
     const dataHash = toHex(await sha256(data));
     let deviceID: string;
     try {
@@ -461,6 +500,7 @@ export async function upload(client: ContainerClient, deviceKey: Uint8Array, dat
                 gdthash: dataHash,
                 gdtsalt: toHex(salt as Uint8Array<ArrayBuffer>),
                 gdttimestamp: `${timestamp}`,
+                gdtofflinetimestamp: `${offlineTimestamp}`,
                 gdtname: encryptedName ? toHex(encryptedName as Uint8Array<ArrayBuffer>) : ""
             },
             blobHTTPHeaders: {
@@ -490,7 +530,8 @@ async function uploadProvenance(
     timestamp: number, 
     record: any, 
     attachments: NamedBlob[], 
-    context): Promise<{ record: string; attachments: NamedBlob[]; oversizedAttachments: string[] | undefined}> 
+    context,
+    offlineTimestamp?: number): Promise<{ record: string; attachments: NamedBlob[]; oversizedAttachments: string[] | undefined}> 
 {
 
     const attachmentIDs = new Array<string>();
@@ -552,7 +593,9 @@ async function uploadProvenance(
     const provRecord = { record, attachments: attachmentIDs };
 
     const data = new TextEncoder().encode(JSON.stringify(provRecord));
-    const recordID = await upload(containerClient, deviceKey, data, "prov", "application/json", timestamp, undefined, context);
+    
+    // Upload does throw error, to be caught by endpoint handler
+    const recordID = await upload(containerClient, deviceKey, data, "prov", "application/json", timestamp, undefined, context, offlineTimestamp);
     return { record: recordID, attachments, oversizedAttachments: undefined};
 }
 
@@ -603,9 +646,9 @@ async function fetchWithRetry(context: InvocationContext, url: string, formData?
 
     if (response !== undefined && !response.ok) {
         context.log(`Failed to ${url}: ${response.status} ${response.statusText}`)
-        throw new Error(url + " failed: " + response.status + " " + response.statusText)
+        throw new Error(url + " failed: " + response.status + " " + response.statusText, { cause: 500 })
     } else {
-        throw new Error(`Could not connect to ${url}, check your internet connection and try again`);
+        throw new Error(`Could not connect to ${url}, check your internet connection and try again`, { cause: 500 });
     }
 }
 
@@ -643,6 +686,7 @@ async function upgradeProvenance(containerClient: ContainerClient, key: Uint8Arr
             });
         }
 
+        // This does throw error, to be caught by endpoint handler
         const uploaded = await uploadProvenance(containerClient, key, timestamp, record, attachments, context);
         records.push(uploaded);
     }
@@ -686,80 +730,155 @@ export function postProvenanceMiddleware(body: FormData): Boolean {
 
 // --- GETs --- //
 
+export function errorHandler(functionName, error, context) {
+
+  context.error(`Returning unsuccessfully from ${functionName}`)
+
+  if (JSON.stringify(error).includes("ZodError")) {
+    let message = 'Error: Check argument format.'
+    context.error(message)
+    context.error(`${functionName}: returning 400 on zodError`)
+    return {
+        status: 400,
+        jsonBody: { data: error.issues },
+        headers: { "Content-Type": "text/plain" }
+    }
+  }
+
+  // Uncategorizable errors
+  // To be assessed + addressed in upcoming ticket
+  // Validate the error itself
+  if(!('cause' in error)) {
+    const message = `${functionName} returning error without cause. Error: ${JSON.stringify(error)}`
+    context.error(message)
+
+    // During dev, crash everything so we can find errors that don't follow the format of always having a cause.
+    // throw Error(message)
+
+    // During prod, log and return. We can't go down over one error
+    // Note re: duplication: two instances is not a pattern
+    return {
+      status: 500,
+      body: "Internal server error. Not to worry: we stay vigilant for these.",
+      headers: { "Content-Type": "text/plain" }
+    }
+  }
+
+  if(error.cause == 404) {
+    context.error(`Cause: ${error.cause}`)
+    context.error(error.message)
+    return {
+      status: 404,
+      body: "Not found",
+      headers: { "Content-Type": "text/plain" }
+    } 
+  }
+
+  if (error.cause == 400) {
+    context.error(`Cause: ${error.cause}`)
+    context.error(error.message)
+    return { 
+      status: 400,
+      body: error.message,
+      headers: { "Content-Type": "text/plain" },
+      jsonBody: { error: error.message }
+    }
+  }
+
+  // Regarding the lack of conditional on the 500 case:
+  // If the error is ours (500) or any other type we're not catching, which we'd like to highlight as a 500
+  context.error(`${functionName}: experienced 500 internal server error or uncategorized error`)
+  context.error(`Cause: ${error.cause}`)
+  context.error(JSON.stringify(error))
+  const message = "Internal server error. Not to worry: we stay vigilant for these.";
+  return {
+    status: 500,
+    body: message,  // With Viz, we intend to show 500s as a time series + table, much like the first map. 
+    headers: { "Content-Type": "text/plain" },
+    jsonBody: { error: message }
+  }
+}
+
 export async function getProvenance(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    context.log("Entering getProvenance()")
-    let deviceKey: Uint8Array<ArrayBuffer>;
-    let deviceID: string;
-    try {
-        deviceKey = decodeKey(request.params.deviceKey);
-        deviceID = await calculateDeviceID(deviceKey);
-    } catch (error) {
-        context.error("Returning from getProvenance(): bad request")
-        return { status: 400, body: error.message };
-    }
-
-    context.log(`getProvenance`, { accountName, deviceKey: request.params.deviceKey, deviceID });
-
-    const containerExists = await containerClient.exists();
-    if (!containerExists) { 
-        context.error("Returning from getProvenance(): bad request");
-        return { 
-            status: 404,
-            jsonBody: []
-        };
-    }
-
-    const provExists = await pathExists(containerClient, `prov/${deviceID}`);
-    if (!provExists) {
+    try{
+        context.log("Entering getProvenance()")
+        let deviceKey: Uint8Array<ArrayBuffer>;
+        let deviceID: string;
         try {
+            deviceKey = decodeKey(request.params.deviceKey);
+            deviceID = await calculateDeviceID(deviceKey);
+        } catch (error) {
+            context.error("Returning from getProvenance(): bad request")
+            return { status: 400, body: error.message };
+        }
+
+        context.log(`getProvenance`, { accountName, deviceKey: request.params.deviceKey, deviceID });
+
+        const containerExists = await containerClient.exists();
+        if (!containerExists) { 
+            context.error("Returning from getProvenance(): bad request");
+            return { 
+                status: 404,
+                jsonBody: []
+            };
+        }
+
+        // 
+        const provExists = await pathExists(containerClient, `prov/${deviceID}`);
+        if (!provExists) {
             await upgradeProvenance(containerClient, deviceKey, context);
-        } catch (error) {
-            context.error('Returning with error from getProvenance(): ', error)
-            if (error.cause == 400) {
-                return { 
-                    status: 400,
-                    jsonBody: { error: error.message }
-                }
-            } else {
-                return {
-                    status: 500,
-                    jsonBody: { error: 'Internal Server Error' }
+        }
+
+        const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number, offlineTimestamp: number }>();
+        for await (const blob of containerClient.listBlobsFlat({ prefix: `prov/${deviceID}` })) {
+            const blobClient = containerClient.getBlockBlobClient(blob.name);
+            const props = await blobClient.getProperties();
+            const offlineTimestamp = parseInt(props.metadata?.["gdtofflinetimestamp"]);
+            let data: Uint8Array<ArrayBuffer>;
+            let timestamp: number;
+            try {
+                ({ data, timestamp } = await decryptBlob(blobClient, deviceKey, context));
+            } catch (error) {
+                context.error('Returning with error from getProvenance(): ', error)
+                if (error.cause == 500) {
+                    return { 
+                        status: 500,
+                        jsonBody: { error: 'Internal Server Error' }
+                    }
+                } else {
+                    // There may be other types of 500 errors that we want to add logging to as we continue to improve this going forward
+                    return {
+                        status: 500,
+                        jsonBody: { error: 'Internal Server Error' }
+                    }
                 }
             }
+            const json = new TextDecoder().decode(data);
+            const parsed_json = JSON.parse(json);
+            const provRecord = parsed_json as ProvenanceRecord;
+            records.push({ ...provRecord, deviceID, timestamp, offlineTimestamp });
         }
-    }
+        records.sort((a, b) => b.timestamp - a.timestamp)
 
-    const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number }>();
-    for await (const blob of containerClient.listBlobsFlat({ prefix: `prov/${deviceID}` })) {
-        const blobClient = containerClient.getBlockBlobClient(blob.name);
-        let data: Uint8Array<ArrayBuffer>;
-        let timestamp: number;
-        try {
-            ({ data, timestamp } = await decryptBlob(blobClient, deviceKey, context));
-        } catch (error) {
-            context.error('Returning with error from getProvenance(): ', error)
-            if (error.cause == 500) {
-                return { 
-                    status: 500,
-                    jsonBody: { error: 'Internal Server Error' }
-                }
-            } else {
-                // There may be other types of 500 errors that we want to add logging to as we continue to improve this going forward
-                return {
-                    status: 500,
-                    jsonBody: { error: 'Internal Server Error' }
-                }
-            }
-        }
-        const json = new TextDecoder().decode(data);
-        const parsed_json = JSON.parse(json);
-        const provRecord = parsed_json as ProvenanceRecord;
-        records.push({ ...provRecord, deviceID, timestamp });
+        context.log("Returning successfully from getProvenance()")
+        return { jsonBody: records };
+        
+    } catch (error) {
+        return errorHandler("getProvenance", error, context)
     }
-    records.sort((a, b) => b.timestamp - a.timestamp)
+    
+}
 
-    context.log("Returning successfully from getProvenance()")
-    return { jsonBody: records };
+// Headers can only hold plain ASCII text, so encoding filenames incase they have special characters
+// then decoding them on the frontend
+export function encodeAttachmentFilename(filename: string) : {fallback: string; encoded: string } {
+    const encoded = encodeURIComponent(filename); 
+
+    // some tools don't use filename* so a fallback is made where unwanted chars are replaces with an underscore
+    let fallback = filename.replace(/[^a-zA-Z0-9._-]+/g, '_') 
+    fallback = fallback.trim() || 'attachment'; // incase filename is empty
+    
+    return { fallback, encoded };
 }
 
 
@@ -770,13 +889,12 @@ export async function getAttachment(request: HttpRequest, context: InvocationCon
     const { data, contentType, filename } = decryptedBlob;
     const headers = new Headers();
     headers.append("Access-Control-Allow-Headers", "Attachment-Name");
-
-    // Edge-case where image is attached to a record but not actually stored
     try {
         if (contentType) { headers.append("Content-Type", contentType); }
         if (filename) {
-            headers.append("Content-Disposition", `attachment; filename="${filename}"`);
-            headers.append("Attachment-Name", filename);
+            const { fallback, encoded } = encodeAttachmentFilename(filename);
+            headers.append("Content-Disposition", `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`);
+            headers.append("Attachment-Name", encoded);     
         }
     } catch (error) {
         return { status: 404, body: error.message };
@@ -812,11 +930,14 @@ export async function getNewDeviceKey(request: HttpRequest, context: InvocationC
 }
 
 export async function getStatistics(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    const queryStats = usageStatsCache.getQueryStats();
-    const totals = usageStatsCache.getTotals();
+    const queryStats = await usageStatsCache.getQueryStats();
+    const totals = await usageStatsCache.getTotals();
+
+    const toReturn = { ...queryStats, ...totals }
+    context.log('getStatistics: returning ' + JSON.stringify(toReturn))
 
     return {
-        jsonBody: { ...queryStats, ...totals },
+        jsonBody: toReturn,
         headers: { "Content-Type": "application/json" }
     }; 
 };
@@ -824,7 +945,7 @@ export async function getStatistics(request: HttpRequest, context: InvocationCon
 async function getBrowserStats(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     context.log('Entering getBrowserStats')
     try {
-        const rows = usageStatsCache.getBrowserStats();
+        const rows = await usageStatsCache.getBrowserStats();
         return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json' } };
     } catch (error) {
         context.log("getBrowserStats error:", error);
@@ -905,6 +1026,10 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
 
         // https://stackoverflow.com/questions/9756120/how-do-i-get-a-utc-timestamp-in-javascript#comment73511758_9756120
         const timestamp = new Date().getTime();
+        // A timestamp to track when a request was added to the offline queue (or undefined if created online)
+        const offlineTimestamp = formData.get("offlineTimestamp") !== ""
+            ? Number(formData.get("offlineTimestamp"))
+            : undefined;
         const attachments = new Array<NamedBlob>();
         for (const attach of formData.values()) {
             if (typeof attach === 'string') continue;
@@ -932,7 +1057,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
 
         let body
         try {
-            body = await uploadProvenance(containerClient, deviceKey, timestamp, record, attachments, context);
+            body = await uploadProvenance(containerClient, deviceKey, timestamp, record, attachments, context, offlineTimestamp);
         } catch(error) {
             context.error('Returning with error from postProvenance(): ', error)
             if(error.cause == 400) {
@@ -964,7 +1089,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
         return { jsonBody: body ?? { converted: true}};
 
     } catch(error) { 
-        console.error('Returning unsuccessfully from postProvenance')
+        context.error('Returning unsuccessfully from postProvenance')
         if (error instanceof z.ZodError) {
             context.error(`postProvenance: zodError: ${error.message}`)
             context.error('createGroupHandler: returning 400')
@@ -1170,8 +1295,7 @@ export async function postEmail(request: HttpRequest, context: InvocationContext
 
         const formData = await request.formData();
         let email; if (typeof (email = formData.get('email')) !== 'string') {
-            throw new Error('postEmail: Unexpected non-string value received')
-            return { status: 404 };
+            throw new Error('postEmail: Unexpected non-string value received', { cause: 404 })
         }
 
         const entity = {
@@ -1715,7 +1839,7 @@ async function createGroup(context, name, description, n_children: number = 0, c
     let childKeys = await createChildren(context, description, n_children, custom_child_titles, hasPublicKey, tags)
     let totalChildren = n_children + (hasPublicKey ? 1 : 0)
     if (childKeys.length !== totalChildren) {
-        throw new Error(`Failed to create all child records: expected ${totalChildren}, got ${childKeys.length}`);
+        throw new Error(`Failed to create all child records: expected ${totalChildren}, got ${childKeys.length}`, { cause: 500 });
     }
 
     const groupKey = await makeEncodedDeviceKey()
@@ -1749,7 +1873,7 @@ async function createGroup(context, name, description, n_children: number = 0, c
     });
     if (!groupResponse.ok) {
         const errorBody = await groupResponse.text().catch(() => "");
-        throw new Error(`Failed to create group record ${groupKey}: ${groupResponse.status} ${errorBody}`);
+        throw new Error(`Failed to create group record ${groupKey}: ${groupResponse.status} ${errorBody}`, { cause: 500 });
     }
 
     let groupUrlRecordPage = `${frontendUrl}/record/${groupKey}`
@@ -1794,9 +1918,7 @@ export async function createGroupHandler(request: HttpRequest, context: Invocati
         const recordStr = formData.get("provenanceRecord"); 
         if (typeof recordStr !== "string") {
             context.error('Throwing error from createGroupHandler')
-            throw new SyntaxError(
-                "Missing provenanceRecord in form data"
-            );
+            throw new Error("Missing provenanceRecord in form data", { cause: 400 });
         }
 
         let theRequest = JSON.parse(recordStr); // contentType: multipart/form-data
@@ -1994,7 +2116,7 @@ export async function createRecordHandler(request: HttpRequest, context: Invocat
         const formData = await request.formData();
         const recordStr = formData.get("provenanceRecord");
         if (typeof recordStr !== "string") {
-            throw new SyntaxError("Missing provenanceRecord in form data");
+            throw new Error("Missing provenanceRecord in form data", { cause: 400 });
         }
 
         let theRequest = JSON.parse(recordStr);
