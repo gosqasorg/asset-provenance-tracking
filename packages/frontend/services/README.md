@@ -1,12 +1,14 @@
 # Overview of Offline Mode
 
-We’ve implemented our offline mode by having a worker constantly running in the background of our site. Every 5 seconds it checks if the queue stash (where we store records created offline) is empty. If it’s not, the worker then checks if we’re online by attempting to create the stashed record. If the post request fails offline we go back to waiting, otherwise we move the request to either the failed or fulfilled stash.
+We’ve implemented our offline mode by having a worker constantly running in the background of our site. Every 5 seconds it checks if the queue stash (where we store records created offline) is empty. If it’s not, the worker then checks if we’re online by attempting to create the queued record. If a record fails to post due to being offline we go back to waiting, otherwise we move the request to either the failed or fulfilled stash depending on whether or not the record was created successfully.
 
-postProvenance adds records that fail to create while offline to the queue stash for our worker to create later. Below is a visual version of our postProvenance function and worker to better visualize how it works.
+After posting the record the worker attempts to validate that it exists by retrieving it. If a record is posted successfully but the worker goes offline before the record is verified, then the record is moved from the queue to the unverified stash. The worker will check if the unverified stash is empty, and if it's not then it attempts to validate the record.
+
+postProvenance adds records that fail to create while offline to the queue stash for our worker to create later. See the bottom of this README for a diagram of how postProvenance and the worker function.
 
 ## localStorage
 
-localStorage is a way for us to store data that persists between pages/instances of the site. Here we store all of the records created offline in three stashes (which all have the same layout):
+localStorage is a way for us to store data that persists between pages/instances of the site. Here we store all of the records created offline in four stashes (which all have the same layout):
 - **queue stash (gdt-stash-queued):** stores records to create once back online (FIFO, we added new records to the end of the stash and remove from the beginning)
   - queue stash layout: [{“key”: key, “data”: record, "timestamp": time-stashed}, ...]
  
@@ -63,4 +65,3 @@ If a record fails to create while offline then it's added to the queue stash.
 ### Offline Worker
 Constantly runs in the background attempting to create any records added to the queue stash.
 ![Offline Worker Diagram](../public/offline_worker.png "offlineQueueConsumerWorker")
-
