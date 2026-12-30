@@ -49,165 +49,254 @@ import * as z from "zod";
 
 /* ================== Function Under Development ================= */
 
-const context = console
-
-function errorHandler(functionName, error, context) {
-
-  context.error(`Returning unsuccessfully from ${functionName}`)
-  context.error("Error zod?", JSON.stringify(error).includes("ZodError"))
-  console.dir(error)
-
-  if (JSON.stringify(error).includes("ZodError")) {
-    let message = 'Error: Check argument format.'
-    context.error(message)
-    context.error(`${functionName}: returning 400 on zodError`)
-    return {
-        status: 400,
-        jsonBody: { data: error.issues },
-        headers: { "Content-Type": "text/plain" }
-    }
-  }
-
-  // NOTE: This is where we're picking up next time
-  // if (error instanceof SyntaxError) {
-  //   let message = 'Error: Check json structure.'
-  //   context.error(message)
-  //   context.error(`${functionName}: returning 400 on syntaxError`)
-  //   return {
-  //       status: 400,
-  //       jsonBody: { data: message },
-  //       headers: { "Content-Type": "text/plain" }
-  //   }
-  // }
-
-  // Uncategorizable errors
-  // To be assessed + addressed in upcoming ticket
-  // Validate the error itself
-  if(!('cause' in error)) {
-    const message = `${functionName} returning error without cause. Error: ${JSON.stringify(error)}`
-    context.error(message)
-
-    // During dev, crash everything so we can find errors that don't follow the format of always having a cause.
-    throw Error(message)
-
-    // During prod, log and return. We can't go down over one error
-    // Note re: duplication: two instances is not a pattern
-    return {
-      status: 500,
-      body: "Internal server error. Not to worry: we stay vigilant for these.",
-      headers: { "Content-Type": "text/plain" }
-    }
-  }
-
-  if(error.cause == 404) {
-    context.error(`Cause: ${error.cause}`)
-    context.error(error.message)
-    return {
-      status: 404,
-      body: "Not found",
-      headers: { "Content-Type": "text/plain" }
-    } 
-  }
-
-  if (error.cause == 400) {
-    context.error(`Cause: ${error.cause}`)
-    context.error(error.message)
-    return { 
-      status: 400,
-      body: error.message,
-      headers: { "Content-Type": "text/plain" },
-      jsonBody: { error: error.message }
-    }
-  }
-
-  // Regarding the lack of conditional on the 500 case:
-  // If the error is ours (500) or any other type we're not catching, which we'd like to highlight as a 500
-  context.error(`${functionName}: experienced 500 internal server error or uncategorized error`)
-  context.error(`Cause: ${error.cause}`)
-  context.error(JSON.stringify(error))
-  const message = "Internal server error. Not to worry: we stay vigilant for these.";
-  return {
-    status: 500,
-    body: message,  // With Viz, we intend to show 500s as a time series + table, much like the first map. 
-    headers: { "Content-Type": "text/plain" },
-    jsonBody: { error: message }
-  }
-}
+import { containerClient } from '../../src/functions/httpTrigger'
+import { subscribeToNotifications } from '../../src/functions/emailNotificationUtils'
 
 /* ========================= The Test ============================ */
 
 // Note: no need to delete the enclosing describe block
-describe('MicroTestLand', () => {
+// Note: it("", async () => {})
 
-  // Mock console.error to confirm we're getting the right log messages
-  const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  afterAll(() => {
-    consoleMock.mockReset();
-  });
+const context = console
+const api_url = process.env['api_url']
 
-  it("Develop Zod", async() => {
-    const returned = errorHandler('foobar', z.array().safeParse(":D"))
-    console.dir(returned)
-    expect(returned).toEqual({
-      status: 400,
-      jsonBody: { data: z.array().safeParse(":)").issues },
-      headers: { "Content-Type": "text/plain" }
+describe('MicroTestLand', async () => {
+
+  it("", async () => {
+
+    const formData = new FormData()
+    formData.append('provenanceRecord', JSON.stringify({"deviceName":"Record Title","description":"Record Description","children_key":""}))
+
+    let recordResponse = await fetch(`${api_url}/createRecord`, {
+      method: 'POST',
+      body: formData
     })
-    expect(consoleMock).toHaveBeenCalledWith('Error: Check argument format.');
-    expect(consoleMock).toHaveBeenCalledWith('foobar: returning 400 on zodError');
+
+    let responseJson = await recordResponse.json()
+
+    let recordUrl = responseJson['recordUrl']
+    let theRecordKey = recordUrl.split('/').reverse()[0]
+
   })
 
-  // This will be a unit test
-  it("Develop 404", async () => {
-    const returned = errorHandler('foobar', new Error('404 test', { cause: 404 }))
-    console.dir(returned)
-    expect(returned).toEqual({
-      status: 404,
-      body: "Not found",
-      headers: { "Content-Type": "text/plain" }
+});   // End of describe()
+
+
+
+// Save these. Odd behavior observed with createRecord and createGroup.
+/*
+describe('Unrelated discoveries: records', async () => {
+  it('createRecord fails without children_key field', async () => {
+    const formData = new FormData()
+    formData.append('provenanceRecord', JSON.stringify({"deviceName":"Record Title","description":"Record Description"}))
+
+    let recordResponse = await fetch(`${api_url}/createRecord`, {
+      method: 'POST',
+      body: formData
     })
-    expect(consoleMock).toHaveBeenCalledWith('404 test');
-    expect(consoleMock).toHaveBeenCalledWith('Returning unsuccessfully from ' + 'foobar');
-    expect(consoleMock).toHaveBeenCalledWith('Cause: 404');
+
+    let responseJson = await recordResponse.json()
   })
 
-  it("Develop 400", async () => {
-    const returned = errorHandler('foobar', new Error('400 test', { cause: 400 }))
-    console.dir(returned)
-    expect(returned).toEqual({ 
-      status: 400,
-      body: "400 test",
-      headers: { "Content-Type": "text/plain" },
-      jsonBody: { error: "400 test" }
+  it('createRecord succeeds when children_key field is replaced', async () => {
+    const formData = new FormData()
+    formData.append('provenanceRecord', JSON.stringify({"deviceName":"Record Title","description":"Record Description","children_key":""}))
+
+    let recordResponse = await fetch(`${api_url}/createRecord`, {
+      method: 'POST',
+      body: formData
     })
-    expect(consoleMock).toHaveBeenCalledWith('400 test');
-    expect(consoleMock).toHaveBeenCalledWith('Returning unsuccessfully from ' + 'foobar');
-    expect(consoleMock).toHaveBeenCalledWith('Cause: 400');
+
+    let responseJson = await recordResponse.json()
+  })
+})
+
+
+
+describe('Unrelated Discoveries: groups', async () => {
+
+  it('Create Group succeeds when number of children is 1', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 1,
+      //hasPublicKey: true,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
   })
 
-  it("Develop 500", async () => {
-    const returned = errorHandler('foobar', new Error('500 test', { cause: 500 }))
-    console.dir(returned)
-    expect(returned).toEqual({ 
-      status: 500,
-      body: "Internal server error. Not to worry: we stay vigilant for these.",
-      headers: { "Content-Type": "text/plain" },
-      jsonBody: { error: "Internal server error. Not to worry: we stay vigilant for these." }
-    })
-    expect(consoleMock).toHaveBeenCalledWith('foobar: experienced 500 internal server error or uncategorized error');
-    expect(consoleMock).toHaveBeenCalledWith('Cause: 500');
-    expect(consoleMock).toHaveBeenCalledWith(JSON.stringify(new Error('500 test', { cause: 500 })));
-  })
-});
+  it('Create Group succeeds when number of children is 0', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 0,
+      //hasPublicKey: true,
+      tags: [],
+    };
 
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
 
+    const body = await groupResponse.json();
+  }, 5000)
 
+  it('Create Group failing when number of children is 10 and hasPublicKey is missing', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      //hasPublicKey: true,
+      tags: [],
+    };
 
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
 
+    const body = await groupResponse.json();
+  }, 10000)
 
+  it('Create Group succeeding when number of children is missing', async () => {
+      const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      //number_of_children: 10,
+      //hasPublicKey: true,
+      tags: [],
+    };
 
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
 
+    const body = await groupResponse.json();
+  }, 10000)
 
+  it('Create Group succeeding when hasPublicKey is true, when number of children is 0', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 0,
+      hasPublicKey: true,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 5000)
+
+  it('Create Group succeeding when hasPublicKey is false, when number of children is 10', async () => {
+        const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      hasPublicKey: false,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 5000)
+
+  it('Create Group succeeding when hasPublicKey is true, when number of children is 10', async () => {
+        const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      hasPublicKey: false,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 5000)
+
+  it('Create Group succeeding when hasPublicKey is missing, when number of children is 10', async () => {
+        const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      hasPublicKey: false,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 5000)
+
+  it('Create Group succeeding with exactly the same test as the initial failure', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      //hasPublicKey: true,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 10000)
+  
+})
+*/
 
 
 

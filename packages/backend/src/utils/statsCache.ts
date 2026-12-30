@@ -489,6 +489,15 @@ class StatsCache {
     }
 }
 
+  
+// TODO: Timer registrations go in httpTrigger. Export from here, import there, and move this into there.
+if(!process.env['backend_url'].includes('local')) {
+    app.timer('setServerResponseStats', {
+        schedule: '0 0 * * * *',
+        runOnStartup: true,
+        handler: (_myTimer, context) => setServerResponseStats(context)
+    });
+}
 export const usageStatsCache = new StatsCache();
 
 // fill the cache when the app starts
@@ -497,6 +506,17 @@ app.hook.appStart(() => {
     usageStatsCache.usageRefresh()
 });
 
+// TODO: Time triggers go in httpTrigger. We can't have them all over the place.
+// Timer trigger to refresh usage stats every hour, and on startup.
+/*
+if(!process.env['backend_url'].includes('local')) {
+    app.timer('refreshUsageStats', {
+        schedule: '0 0 * * * *',
+        runOnStartup: true,
+        handler: (_myTimer, context) => usageStatsCache.usageRefresh(context),
+    });
+}
+*/
 // Timer trigger to refresh usage stats every hour
 app.timer('refreshUsageStats', {
     schedule: '0 0 * * * *',
@@ -510,6 +530,7 @@ app.timer('refreshUsageStats', {
     },
 }); 
 
+// TODO: Endpoint registrations go in httpTrigger. Export from here, import there, and move this into there.
 app.get("getServerResponse", {
     authLevel: 'anonymous',
     route: 'stats/serverResponse',
