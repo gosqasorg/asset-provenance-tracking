@@ -510,6 +510,25 @@ app.timer('refreshUsageStats', {
     },
 }); 
 
+app.timer('setServerResponseStats', {
+    schedule: '0 0 * * * *',
+    runOnStartup: true,
+    handler: async (myTimer, context) => { 
+        await new Promise(r => setTimeout(r, 600000));  // Lag so as not to collide with others on startup
+        await setServerResponseStats(context) 
+    }
+});
+
+// Timer trigger and endpoint to get and return server response statistics
+let serverResponseTimes = {
+    oneDay: [],
+    oneWeek: [],
+    oneMonth: [],
+    threeMonths: [],
+    sixMonths: [],
+    oneYear: []
+}
+
 async function setServerResponseStats(context: InvocationContext): Promise<void> {
     try {
         const timesToCheck = ['ago(1d)', 'ago(7d)', 'ago(30d)', 'ago(90d)', 'ago(180d)','ago(365d)']
@@ -536,14 +555,6 @@ async function setServerResponseStats(context: InvocationContext): Promise<void>
         context.error("setServerResponseStats error:", error);
     }
 }
-
-
-// app.timer('setServerResponseStats', {
-//     schedule: '0 0 * * * *',
-//     runOnStartup: true,
-//     handler: (_myTimer, context) => setServerResponseStats(context)
-// });
-
 
 interface ServerResponseTime {
     points: Array<{
@@ -591,6 +602,12 @@ async function setServerResponseTimeSeries(context: InvocationContext): Promise<
         context.error("setServerResponseTimeSeries error:", error);
     }
 }
+
+// app.timer('setServerResponseStats', {
+//     schedule: '0 0 * * * *',
+//     runOnStartup: true,
+//     handler: (_myTimer, context) => setServerResponseStats(context)
+// });
 
 app.timer('setServerResponseTimeSeries', {
     schedule: '0 0 * * * *',
