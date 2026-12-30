@@ -240,6 +240,10 @@ describe("Record Update Tests", () => {
 
   // Update with recall
   it("Update with recall", async () => {
+    // --- Note! If this test is updated, also update the example code in
+    // --- GDT-OpenAPI-Spec.yaml > recall > x-scalar-examples
+    // --- All that's needed is the recall call, from "Call the recall function" up to expect(recallResponse.ok)...
+
     // Create a group with one child
 		const groupKey = await makeEncodedDeviceKey();
     const childKey = await makeEncodedDeviceKey();
