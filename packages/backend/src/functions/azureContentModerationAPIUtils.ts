@@ -3,12 +3,14 @@ import sharp from 'sharp'
 // --- Setup --- //
 
 // Setup credentials
-let KEY1 = process.env.KEY1
-let ENDPOINT = process.env.ENDPOINT
+let CONTENT_MODERATION_KEY_1 = process.env.CONTENT_MODERATION_KEY_1
+let CONTENT_MODERATION_ENDPOINT = process.env.CONTENT_MODERATION_ENDPOINT
 
 // Check credentials
-if(![KEY1,  ENDPOINT].every(Boolean)) {
+if(![CONTENT_MODERATION_KEY_1,  CONTENT_MODERATION_ENDPOINT].every(Boolean)) {
   console.error('Error: credentials not set'); 
+  if(!CONTENT_MODERATION_KEY_1) { console.error('content moderation key not set') }
+  if(!CONTENT_MODERATION_ENDPOINT) { console.error('content moderation endpoint not set') }
   throw new Error('Error: Content Moderation Credentials not set.') 
 }
 
@@ -93,14 +95,14 @@ export async function checkImageAgainstContentModerationAPI(base64File: string) 
     let body = {
         method: 'POST',
         headers: {
-            'Ocp-Apim-Subscription-Key': KEY1,
+            'Ocp-Apim-Subscription-Key': CONTENT_MODERATION_KEY_1,
             'Content-Type': 'application/json'
         },
         body: JSON.stringify(payload)
     }
 
     // Perform HTTP Interaction
-    let url = ENDPOINT + 'contentsafety/image:analyze?api-version=2024-09-01'
+    let url = CONTENT_MODERATION_ENDPOINT + 'contentsafety/image:analyze?api-version=2024-09-01'
     let response, result; if(! ((response = await fetch(url, body)).status == 200)) {
         throw new Error(`Error: API Interaction Failed: ${await response.text()}`)
     } result = JSON.parse(await response.text())

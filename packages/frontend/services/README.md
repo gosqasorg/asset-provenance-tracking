@@ -40,7 +40,7 @@ Offline mode has a couple of functions that allow it to work:
 - **offlineQueueConsumerWorker:** Our worker function, constantly running in the background to try and create records from the queue
 - **stashOfflineRequest/removeOfflineRequest:** add/remove requests from stash (works for all 4 stashes)
 - **getFirstStashItem/removeFirstStashItem:** add/remove _first_ request from stash (works for all 4 stashes)
-- **confirmRequestFulfilled:** calls getProvenance on a key and confirms the new record/entry exists by checking the entire provenance for the queued record/entry (compares offlineTimestamps to avoid false positives, see Variables section below).
+- **confirmRequestFulfilled:** calls getProvenance on a key and confirms the new record/entry exists by checking the entire provenance for the queued record/entry.
 - **displayInSnackbar:** display success snackbar to the frontend
 - **getProvenanceOffline:** gets stashed provenance records and compiles them for the history page's offline mode to display
 
@@ -49,23 +49,10 @@ When there is no network connection, offline banners will display on the page th
 
 To dismiss the online banners go to the Offline Edits page (/offline-edits) and either click the 'x' on the online banner or click the 'Download entries as CSV' button.
 
-### Plugins/Composables
-To run offline functions in the background, we use a combination of plugins and composables. A plugin runs when the site first loads (and is good for functions we want running all the time) while a composable runs only when imported and called (good for reducing the number of function calls to our backend). Plugins and composables are stored in /frontend/plugins and /frontend/composables respectively.
-
-- **offlineWorker Plugin:** A plugin that attempts to start the offline worker whenever the site is opened. Only happens when the site opens, it is not called when navigating between pages.
-
-- **detectOffline Composable:** A composable that listens for any changes in connection and reports back (used to turn on things like offline and online banners). When the listener reports online we also attempt to ping our backend (getConnectionStatus endpoint) every 30 seconds to make sure we actually have a connection instead of a false positive.
-
 ## Variables for Offline Mode
 
 Offline mode adds a few new variables that allow it to work:
-- **offlineModeFeatureFlag:** Feature flag to turn ON/OFF Offline Mode features while in development (false == features disabled). If we’re not on prod, azureFuncs will automatically set this variable to true.
-
 - **offlineTimestamp:** A number variable attached to all records, which tracks when a record was put into the queue. If a record was created online then this value is simply null. offlineTimestamp is used in confirmRequestFulfilled to tell apart identical records/entries so we can confirm that a record/entry was really created and is not just a duplicate. This variable is used in the backend's httpTrigger.ts file.
-
-## Endpoints for Offline Mode
-
-- **getConnectionStatus:** A new endpoint that simply returns status 200. If a user is not online and tries to reach this endpoint they’ll get an error. This is pinged in our detectOffline composable to confirm that a user does have a connection.
 
 ## Our Diagrams
 
