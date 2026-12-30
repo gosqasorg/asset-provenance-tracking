@@ -452,7 +452,7 @@ app.get("getBlobCreationTimestamps", {
 /*==============  Core Utility Functions (to remain in this file)  ============*/
 
 export async function upload(client: ContainerClient, deviceKey: Uint8Array, data: NodeJS.BufferSource, type: 'attach' | 'prov', contentType: string, timestamp: number, fileName: string | undefined, context, offlineTimestamp?: number): Promise<string> {
-    const dataHash = toHex(await sha256(data));
+    const dataHash = toHex(await sha256(data, context));
     let deviceID: string;
     try {
         deviceID = await calculateDeviceID(deviceKey as Uint8Array<ArrayBuffer>, context);
@@ -1837,6 +1837,8 @@ async function createChild(context: InvocationContext, description: string, cust
     access count? Can we enact a policy of "delete if not accessed since creation and it's been three years"?
     */ 
 
+    context.log('createChild: called')
+
     try {
         const baseUrl = process.env['backend_url'];
         const childKey = await makeEncodedDeviceKey();
@@ -1860,6 +1862,7 @@ async function createChild(context: InvocationContext, description: string, cust
         const dataUrl = theResponse.url.split('/')
         const theRecordKey = dataUrl[dataUrl.length - 1]
         context.log(theRecordKey)
+        context.log('createChild: returning successfully')
         return theRecordKey
 
     } catch(e) {
@@ -1868,7 +1871,8 @@ async function createChild(context: InvocationContext, description: string, cust
     }
 }
 
-async function createChildren(context, description: string, number_of_children: number,  custom_child_titles: string[], hasPublicKey: boolean, tags: string[] = []) {
+async function createChildren(context, description: string, number_of_children: number, custom_child_titles: string[], hasPublicKey: boolean, tags: string[] = []) {
+    context.log('createChildren: Called')
     const childrenKeys = []  // Named to correspond with metadatum name expected by frontend
     let thisChild;
     
@@ -1877,16 +1881,21 @@ async function createChildren(context, description: string, number_of_children: 
             continue;
         }
         childrenKeys.push(thisChild)
+        context.log('createChildren: children created so far: ' + childrenKeys)
     }
+    context.log('createChildren: done creating children')
 
     if (hasPublicKey){
+        context.log('createChildren: creating public key')
         const publicTags = [...tags, "publickey"]
         thisChild = await createChild(context,description,"Public Key", publicTags, true)
         if(thisChild){ // checks to see that public key was made.
             childrenKeys.push(thisChild)
         }
+        context.log('createChildren: public key created')
     }
 
+    context.log('Returning successfully from createChildren')
     return childrenKeys; 
 }
 
@@ -1895,7 +1904,9 @@ async function createGroup(context, name, description, n_children: number = 0, c
     const frontendUrl = process.env['frontend_url'];
     const backendUrl = process.env['backend_url'];
 
+    context.log('createGroup: planning to make a group with:')
     n_children = Math.max(0, n_children ?? 0);
+    context.log('createGroup: ' + n_children + ' child records')
 
     // determines if parent deviceName + record number, custom titles, or a blank title to be used for child deviceName
     if (!Array.isArray(custom_child_titles)) {
@@ -1995,7 +2006,7 @@ export async function createGroupHandler(request: HttpRequest, context: Invocati
     });  
       
     try{
-        context.error(request.headers.get('content-type')) // dev
+        context.log(request.headers.get('content-type')) // dev
         const attachments: NamedBlob[] = [];
         const formData = await request.formData();
 

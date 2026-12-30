@@ -58,42 +58,35 @@ import { subscribeToNotifications } from '../../src/functions/emailNotificationU
 
 // Note: no need to delete the enclosing describe block
 // Note: it("", async () => {})
-describe('MicroTestLand', () => {
 
-  const context = console
-  const api_url = process.env['api_url']
+const context = console
+const api_url = process.env['api_url']
 
+describe('MicroTestLand', async () => {
 
+  it("200 Success + 304 Already Subscribed", async () => {
 
-  it("304 Already Subscribed", async () => {
-    // Step 1: Create a group
-    const groupPayload = {
-      deviceName: "group_record_with_public_key",
-      title: "group_record_with_public_key",
-      description: "group record with a public key integration test",
-      number_of_children: 1,
-      hasPublicKey: true,
-      tags: [],
-    };
+    const formData = new FormData()
+    formData.append('provenanceRecord', JSON.stringify({"deviceName":"Record Title","description":"Record Description","children_key":""}))
 
-    const formData = new FormData();
-    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    let recordResponse = await fetch(`${api_url}/createRecord`, {
+      method: 'POST',
+      body: formData
+    })
 
-    const groupResponse = await fetch(`${api_url}/createGroup`, {
-        method: "POST",
-        body: formData,
-    });
+    let responseJson = await recordResponse.json()
 
-    console.log(groupResponse)
-    let responseJson = await groupResponse.json()
+    let recordUrl = responseJson['recordUrl']
+    let theRecordKey = recordUrl.split('/').reverse()[0]
 
     // Step 2: Try to subscribe to it, get 200
     let testCases = [
-      [200, [responseJson.key, 'foo@bar.com', []]],    // 200: Allegedly signed up (futher testing to come)
-      [304, [responseJson.key, 'foo@bar.com', []]],    // 304: Same record already signed up with these settings
+      [200, [theRecordKey, 'foo@bar.com', []]],    // 200: Allegedly signed up (futher testing to come)
+      [304, [theRecordKey, 'foo@bar.com', []]],    // 304: Same record already signed up with these settings
     ]
 
     let response, testCase, testResult
+
     for(let [testResult, testCase] of testCases) { 
       console.log(testResult, testCase)
       response = await subscribeToNotifications(containerClient, ...testCase, console)
@@ -105,12 +98,219 @@ describe('MicroTestLand', () => {
 
 
 
+/*
+describe('Unrelated discoveries: records', async () => {
+  it('createRecord fails without children_key field', async () => {
+    const formData = new FormData()
+    formData.append('provenanceRecord', JSON.stringify({"deviceName":"Record Title","description":"Record Description"}))
+
+    let recordResponse = await fetch(`${api_url}/createRecord`, {
+      method: 'POST',
+      body: formData
+    })
+
+    let responseJson = await recordResponse.json()
+  })
+
+  it('createRecord succeeds when children_key field is replaced', async () => {
+    const formData = new FormData()
+    formData.append('provenanceRecord', JSON.stringify({"deviceName":"Record Title","description":"Record Description","children_key":""}))
+
+    let recordResponse = await fetch(`${api_url}/createRecord`, {
+      method: 'POST',
+      body: formData
+    })
+
+    let responseJson = await recordResponse.json()
+  })
+})
 
 
 
+describe('Unrelated Discoveries: groups', async () => {
 
+  it('Create Group succeeds when number of children is 1', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 1,
+      //hasPublicKey: true,
+      tags: [],
+    };
 
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
 
+    const body = await groupResponse.json();
+  })
+
+  it('Create Group succeeds when number of children is 0', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 0,
+      //hasPublicKey: true,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 5000)
+
+  it('Create Group failing when number of children is 10 and hasPublicKey is missing', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      //hasPublicKey: true,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 10000)
+
+  it('Create Group succeeding when number of children is missing', async () => {
+      const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      //number_of_children: 10,
+      //hasPublicKey: true,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 10000)
+
+  it('Create Group succeeding when hasPublicKey is true, when number of children is 0', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 0,
+      hasPublicKey: true,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 5000)
+
+  it('Create Group succeeding when hasPublicKey is false, when number of children is 10', async () => {
+        const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      hasPublicKey: false,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 5000)
+
+  it('Create Group succeeding when hasPublicKey is true, when number of children is 10', async () => {
+        const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      hasPublicKey: false,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 5000)
+
+  it('Create Group succeeding when hasPublicKey is missing, when number of children is 10', async () => {
+        const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      hasPublicKey: false,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 5000)
+
+  it('Create Group succeeding with exactly the same test as the initial failure', async () => {
+    const groupPayload = {
+      deviceName: "group_record_with_public_key",
+      title: "group_record_with_public_key",
+      description: "group record with a public key integration test",
+      number_of_children: 10,
+      //hasPublicKey: true,
+      tags: [],
+    };
+
+    const formData = new FormData();
+    formData.append("provenanceRecord", JSON.stringify(groupPayload));
+    const groupResponse = await fetch(`${api_url}/createGroup`, {
+        method: "POST",
+        body: formData,
+    });
+
+    const body = await groupResponse.json();
+  }, 10000)
+  
+})
+*/
 
 
 
