@@ -18,6 +18,7 @@ import { VERSION_INFO } from '../version.js';
 import { usageStatsCache } from '../utils/statsCache.js';
 import { makeEncodedDeviceKey } from '../utils/keyFuncs.js';
 import { notifySubscribers, retrieveNotifEmails, subscribeToNotifications, unsubscribeFromNotifications, getExistingEmails, setupBlobClient } from './emailNotificationUtils.js';
+import { mapData } from '../utils/mapData.js'
 
 // To deploy this project from the command line, you need:
 //  * Azure CLI : https://learn.microsoft.com/en-us/cli/azure/
@@ -929,6 +930,51 @@ export async function getNewDeviceKey(request: HttpRequest, context: InvocationC
     }
 }
 
+export async function getRequestStats(_request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Collecting requests statistics')
+    try {
+        const rows = mapData.getRequestStats();
+        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json'} };
+    } catch (error) {
+        context.error("getRequestStats error: ", error)
+        return { body: "Error fetching requests stats", status: 500 }
+    }
+}
+
+export async function getCountryStats(_request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Collecting country statistics')
+    try {
+        const rows = mapData.getCountryStats(); 
+        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json'} };
+    } catch (error) {
+        context.error("getRequestStats error: ", error)
+        return { body: "Error fetching requests stats", status: 500 }
+    }
+}
+
+export async function getStateStats(_request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Collecting state statistics')
+    try {
+        const rows = mapData.getStateStats(); 
+        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json'} };
+    } catch (error) {
+        context.error("getRequestStats error: ", error)
+        return { body: "Error fetching requests stats", status: 500 }
+    }
+}
+
+export async function getCityStats(_request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Collecting city statistics')
+    try {
+        const rows = mapData.getCityStats(); 
+        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json'} };
+    } catch (error) {
+        context.error("getRequestStats error: ", error)
+        return { body: "Error fetching requests stats", status: 500 }
+    }
+}
+
+
 export async function getStatistics(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     const queryStats = await usageStatsCache.getQueryStats();
     const totals = await usageStatsCache.getTotals();
@@ -1160,6 +1206,11 @@ export async function notifyChildren(request: HttpRequest, context: InvocationCo
                         method: "POST",
                         body: keyFormData,
                     })
+
+                    // NOTE: Once we re-implement subscribing groups to children in v4 we need to remove the call to notifySubscribers below
+                    // If users are subscribed to child records notify them
+                    let emailResponse = await notifySubscribers(containerClient, key, keyFormData, context);
+                    if (emailResponse.status != 200 && emailResponse.status != 204) { return { status: emailResponse.status } }
                 }
 
                 keysToCheck.shift();
@@ -1265,6 +1316,11 @@ export async function recall(request: HttpRequest, context: InvocationContext): 
                         method: "POST",
                         body: keyFormData,
                     })
+
+                    // NOTE: Once we re-implement subscribing groups to children we need to remove the call to notifySubscribers below
+                    // If users are subscribed to child records notify them
+                    let emailResponse = await notifySubscribers(containerClient, key, keyFormData, context);
+                    if (emailResponse.status != 200 && emailResponse.status != 204) { return { status: emailResponse.status } }
                 }
 
                 keysToCheck.shift();
@@ -2406,3 +2462,27 @@ app.post("subscribeGroupToChildren", {
     route: 'subscribeGroupToChildren',
     handler: subscribeGroupToChildren
 })
+
+
+app.get("getCountryStats", {
+    authLevel: 'anonymous',
+    route: 'stats/country',
+    handler: getCountryStats
+})
+
+app.get("getStateStats", {
+    authLevel: 'anonymous',
+    route: 'stats/state',
+    handler: getStateStats
+})
+
+app.get("getCityStats", {
+    authLevel: 'anonymous',
+    route: 'stats/city',
+    handler: getCityStats
+})
+// app.post("subscribeGroupToChildren", {
+//     authLevel: 'anonymous',
+//     route: 'subscribeGroupToChildren',
+//     handler: subscribeGroupToChildren
+// })
