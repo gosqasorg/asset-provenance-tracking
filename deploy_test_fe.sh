@@ -19,6 +19,7 @@ export FRONTEND_URL=/
 
 # Build
 cd packages/frontend
+npm i
 rm -rf .nuxt .output
 npm run build
 

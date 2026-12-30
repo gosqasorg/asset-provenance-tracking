@@ -41,7 +41,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             <div v-if="customized" class="text-iris" id="num-fields">
                 <div v-for="(item, index) in fieldSet">
                     <label>{{ item.id }}</label>
-                    <input v-model="item.customName" style="display:inline; border:0px; border-radius:4px; margin:3px" required: true></input>
+                    <input v-model="item.customName" style="display:inline; border:0px; border-radius:4px; margin:3px" required></input>
                     </div>
             </div>
 
@@ -89,26 +89,24 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             </div>
 
             <!-- Offline Banner -->
-            <Banner v-if="displayBanner" class="banner offline-banner" style="align-items: center; display: flex">
+            <Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner" style="align-items: center; display: flex">
                 <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px;color: #fe9c9e;">&#9888;
                 </div>
-                <div style="margin-left: 10px;"><strong>You're offline:</strong> You can continue to use the site as normal. To post your changes, reopen this window when you're online again. Don't clear your cookies or close your browser, or your changes will be lost.
+                <div style="margin-left: 10px;">
+                    <strong>
+                        You're offline:
+                    </strong>
+                    You can continue to use the site as normal. To post your changes once online, visit any page on our site. Confirm their status on the 
+                    <RouterLink to="/offline-edits" class="banner-link">Offline Edits</RouterLink> page. 
+                    Don't clear your cookies, or your changes will be lost. To add to existing records while offline, visit our <RouterLink to="/history/offline" class="banner-link">Offline Updates page</RouterLink>. 
                 </div> 
             </Banner>
 
-            <!-- Banner to Offline History Create Page -->
-            <Banner v-if="displayBanner" class="banner offline-banner" style="margin-top: 10px; align-items: center; display: flex">
-				<div class="danger-symbol" style="font-size: 27px; margin-left: -10px; color: #fe9c9e; justify-content: center;">&#9888;
-				</div>
-				<div style="margin-left: 10px;"><strong>You're offline:</strong> To add to existing provenance records while offline go to our <RouterLink to="/history/offline" class="banner-link">offline creation page</RouterLink>.
-				</div>
-			</Banner>
-
             <!-- Back Online Banner -->
-            <Banner v-if="onlineBannerToggle" class="banner online-banner" style="align-items: center; display: flex">
+            <Banner v-if="onlineBannerToggle" class="banner online-banner" id="online-banner" style="align-items: center; display: flex">
                 <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
                 <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon. 
-				<RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>.
+				    <br><RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>
 				</div>
             </Banner>
 
@@ -133,16 +131,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  </template>
 
 <script lang="ts">
-import { postProvenance, postEmail, displayOnlineBanner, displayOfflineBanner, postNotificationEmail, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
+import { postProvenance, postEmail, postNotificationEmail, offlineModeFeatureFlag, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
 import { makeEncodedDeviceKey } from '~/utils/keyFuncs';
 import { validateFileSize } from '~/utils/fileSizeValidation';
-import { ref } from 'vue';
-import ButtonComponent from '../ButtonComponent.vue';
 import { isNavigationFailure } from 'vue-router';
-import type { RefSymbol } from '@vue/reactivity';
-import { LazyClientOnly } from '#components';
 import Banner from '../Banner.vue';
 import { useRuntimeConfig } from '#app';
+import { detectOffline } from '~/composables/detectOffline';
 
 export default {
     props: {
@@ -172,10 +167,17 @@ export default {
             subscribeChecked: false,
             subscribeEmail: '',
             customized: false,
-            fieldSet: [{id: '', customName:''}],
+            fieldSet: [] as {id: string, customName: string}[], 
             deviceKey: '',
             onDev: config.public.baseUrl.includes('gosqasbe') || config.public.baseUrl.includes('local'),
             stashedGroup: JSON.parse(sessionStorage.getItem("gdt-redirect-record") || '{}')
+        }
+    },
+    // For reactive boolean from detectOffline function to work in this file we define it in setup
+    setup() {
+        const displayOfflineBannerBoolean = detectOffline();
+        return {
+            displayOfflineBannerBoolean,
         }
     },
     mounted() {
@@ -193,23 +195,22 @@ export default {
             this.description = this.stashedGroup["data"].description
         }
     },
+    watch: {
+    // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+    displayOfflineBannerBoolean(newVal, oldVal) {
+        if (oldVal === false && newVal === true) {
+            localStorage.setItem('onlineBannersDismissed', 'false')
+        }
+    }
+},
     computed: {
-        // Controls the visibility of offline banner based on global variable displayOfflineBanner
-        displayBanner() {
-            if (displayOfflineBanner === true) {
-                return true;
-            } else {
-                return false;
-            }
-        },
-        // Controls the visibility of online banner based on global variable displayOnlineBanner
+       // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
         onlineBannerToggle() {
-            if (displayOnlineBanner === true) {
+            if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
                 return true;
-        } else {
+            } 
             return false;
         }
-        },
     },
     methods: {
         blockInvalidNumberChars(e: KeyboardEvent) {
@@ -270,6 +271,7 @@ export default {
                 this.pictures = null;
             }
         },
+
         displayFields() {
 
             // Remove child device names if user decrements number of children keys
@@ -280,18 +282,15 @@ export default {
                }
             }
 
-            // Remove default blank object from dictionary creation
-            this.fieldSet.pop()
-
             // Create label for customized grouped record titles
-            for (var i=0; i<(this.childrenKeys); i++) {
-                try{
-                    if (this.fieldSet[i].id == 'Device #'+ (i+1) +' Name: '){
-                        continue
-                    }
-                }catch(error){
-                    this.fieldSet.push({id:'Device #'+ (i+1) +' Name: ', customName:''});
-                }   
+            for (var i=0; i < (this.childrenKeys); i++) {
+                const field = this.fieldSet?.[i]
+                const expectedId = 'Device #'+ (i+1) +' Name: ';
+
+                // If field doesn't exist, add to set
+                if (field?.id !== expectedId){
+                    this.fieldSet.push({id:'Device #'+ (i+1) +' Name: ', customName:''})
+                }
             }
         },
 
@@ -311,7 +310,8 @@ export default {
                     const childKey =  await makeEncodedDeviceKey();
 
                     if (this.customized) {
-                        childName = this.fieldSet[i].customName;
+                        const field = this.fieldSet?.[i]
+                        childName = field?.customName || '';
                     } else {                      
                         childName = this.name + " #" + String(i + 1);
                     }
@@ -562,6 +562,16 @@ export default {
         font-size: 12px;
         margin-left: 2px;
     }
+    .banner-link {
+        font-size: 16px;
+        line-height: 1.5;
+    }
+
+@media (min-width: 768px) {
+    .banner-link {
+        font-size: 18px;
+    }
+}
 
 /* Dark mode version*/
 @media (prefers-color-scheme: dark) {
@@ -591,7 +601,7 @@ export default {
         background-color: #e6f6ff !important;
     }
     .banner-link {
-        color: #CCECFD;
+        color: white;
     }
 }
 /* Light mode version*/

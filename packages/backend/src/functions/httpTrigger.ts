@@ -17,6 +17,7 @@ import { VERSION_INFO } from '../version.js';
 import { usageStatsCache } from '../utils/statsCache.js';
 import { makeEncodedDeviceKey } from '../utils/keyFuncs.js';
 import { notifySubscribers, retrieveNotifEmails, subscribeToNotifications, unsubscribeFromNotifications, getExistingEmails, setupBlobClient } from './emailNotificationUtils.js';
+import { mapData } from '../utils/mapData.js'
 
 // To deploy this project from the command line, you need:
 //  * Azure CLI : https://learn.microsoft.com/en-us/cli/azure/
@@ -466,7 +467,7 @@ app.get("getBlobCreationTimestamps", {
 
 /*==============  Core Utility Functions (to remain in this file)  ============*/
 
-export async function upload(client: ContainerClient, deviceKey: Uint8Array, data: NodeJS.BufferSource, type: 'attach' | 'prov', contentType: string, timestamp: number, fileName: string | undefined, context): Promise<string> {
+export async function upload(client: ContainerClient, deviceKey: Uint8Array, data: NodeJS.BufferSource, type: 'attach' | 'prov', contentType: string, timestamp: number, fileName: string | undefined, context, offlineTimestamp?: number): Promise<string> {
     const dataHash = toHex(await sha256(data));
     let deviceID: string;
     try {
@@ -499,6 +500,7 @@ export async function upload(client: ContainerClient, deviceKey: Uint8Array, dat
                 gdthash: dataHash,
                 gdtsalt: toHex(salt as Uint8Array<ArrayBuffer>),
                 gdttimestamp: `${timestamp}`,
+                gdtofflinetimestamp: `${offlineTimestamp}`,
                 gdtname: encryptedName ? toHex(encryptedName as Uint8Array<ArrayBuffer>) : ""
             },
             blobHTTPHeaders: {
@@ -528,7 +530,8 @@ async function uploadProvenance(
     timestamp: number, 
     record: any, 
     attachments: NamedBlob[], 
-    context): Promise<{ record: string; attachments: NamedBlob[]; oversizedAttachments: string[] | undefined}> 
+    context,
+    offlineTimestamp?: number): Promise<{ record: string; attachments: NamedBlob[]; oversizedAttachments: string[] | undefined}> 
 {
 
     const attachmentIDs = new Array<string>();
@@ -592,7 +595,7 @@ async function uploadProvenance(
     const data = new TextEncoder().encode(JSON.stringify(provRecord));
     
     // Upload does throw error, to be caught by endpoint handler
-    const recordID = await upload(containerClient, deviceKey, data, "prov", "application/json", timestamp, undefined, context);
+    const recordID = await upload(containerClient, deviceKey, data, "prov", "application/json", timestamp, undefined, context, offlineTimestamp);
     return { record: recordID, attachments, oversizedAttachments: undefined};
 }
 
@@ -826,9 +829,11 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
             await upgradeProvenance(containerClient, deviceKey, context);
         }
 
-        const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number }>();
+        const records = new Array<ProvenanceRecord & { deviceID: string, timestamp: number, offlineTimestamp: number }>();
         for await (const blob of containerClient.listBlobsFlat({ prefix: `prov/${deviceID}` })) {
             const blobClient = containerClient.getBlockBlobClient(blob.name);
+            const props = await blobClient.getProperties();
+            const offlineTimestamp = parseInt(props.metadata?.["gdtofflinetimestamp"]);
             let data: Uint8Array<ArrayBuffer>;
             let timestamp: number;
             try {
@@ -851,7 +856,7 @@ export async function getProvenance(request: HttpRequest, context: InvocationCon
             const json = new TextDecoder().decode(data);
             const parsed_json = JSON.parse(json);
             const provRecord = parsed_json as ProvenanceRecord;
-            records.push({ ...provRecord, deviceID, timestamp });
+            records.push({ ...provRecord, deviceID, timestamp, offlineTimestamp });
         }
         records.sort((a, b) => b.timestamp - a.timestamp)
 
@@ -924,9 +929,54 @@ export async function getNewDeviceKey(request: HttpRequest, context: InvocationC
     }
 }
 
+export async function getRequestStats(_request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Collecting requests statistics')
+    try {
+        const rows = mapData.getRequestStats();
+        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json'} };
+    } catch (error) {
+        context.error("getRequestStats error: ", error)
+        return { body: "Error fetching requests stats", status: 500 }
+    }
+}
+
+export async function getCountryStats(_request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Collecting country statistics')
+    try {
+        const rows = mapData.getCountryStats(); 
+        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json'} };
+    } catch (error) {
+        context.error("getRequestStats error: ", error)
+        return { body: "Error fetching requests stats", status: 500 }
+    }
+}
+
+export async function getStateStats(_request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Collecting state statistics')
+    try {
+        const rows = mapData.getStateStats(); 
+        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json'} };
+    } catch (error) {
+        context.error("getRequestStats error: ", error)
+        return { body: "Error fetching requests stats", status: 500 }
+    }
+}
+
+export async function getCityStats(_request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Collecting city statistics')
+    try {
+        const rows = mapData.getCityStats(); 
+        return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json'} };
+    } catch (error) {
+        context.error("getRequestStats error: ", error)
+        return { body: "Error fetching requests stats", status: 500 }
+    }
+}
+
+
 export async function getStatistics(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-    const queryStats = usageStatsCache.getQueryStats();
-    const totals = usageStatsCache.getTotals();
+    const queryStats = await usageStatsCache.getQueryStats();
+    const totals = await usageStatsCache.getTotals();
 
     const toReturn = { ...queryStats, ...totals }
     context.log('getStatistics: returning ' + JSON.stringify(toReturn))
@@ -940,7 +990,7 @@ export async function getStatistics(request: HttpRequest, context: InvocationCon
 async function getBrowserStats(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     context.log('Entering getBrowserStats')
     try {
-        const rows = usageStatsCache.getBrowserStats();
+        const rows = await usageStatsCache.getBrowserStats();
         return { body: JSON.stringify(rows), status: 200, headers: { 'Content-Type': 'application/json' } };
     } catch (error) {
         context.log("getBrowserStats error:", error);
@@ -996,6 +1046,10 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
 
         // https://stackoverflow.com/questions/9756120/how-do-i-get-a-utc-timestamp-in-javascript#comment73511758_9756120
         const timestamp = new Date().getTime();
+        // A timestamp to track when a request was added to the offline queue (or undefined if created online)
+        const offlineTimestamp = formData.get("offlineTimestamp") !== ""
+            ? Number(formData.get("offlineTimestamp"))
+            : undefined;
         const attachments = new Array<NamedBlob>();
         for (const attach of formData.values()) {
             if (typeof attach === 'string') continue;
@@ -1023,7 +1077,7 @@ export async function postProvenance(request: HttpRequest, context: InvocationCo
 
         let body
         try {
-            body = await uploadProvenance(containerClient, deviceKey, timestamp, record, attachments, context);
+            body = await uploadProvenance(containerClient, deviceKey, timestamp, record, attachments, context, offlineTimestamp);
         } catch(error) {
             context.error('Returning with error from postProvenance(): ', error)
             if(error.cause == 400) {
@@ -1126,6 +1180,11 @@ export async function notifyChildren(request: HttpRequest, context: InvocationCo
                         method: "POST",
                         body: keyFormData,
                     })
+
+                    // NOTE: Once we re-implement subscribing groups to children in v4 we need to remove the call to notifySubscribers below
+                    // If users are subscribed to child records notify them
+                    let emailResponse = await notifySubscribers(containerClient, key, keyFormData, context);
+                    if (emailResponse.status != 200 && emailResponse.status != 204) { return { status: emailResponse.status } }
                 }
 
                 keysToCheck.shift();
@@ -1231,6 +1290,11 @@ export async function recall(request: HttpRequest, context: InvocationContext): 
                         method: "POST",
                         body: keyFormData,
                     })
+
+                    // NOTE: Once we re-implement subscribing groups to children we need to remove the call to notifySubscribers below
+                    // If users are subscribed to child records notify them
+                    let emailResponse = await notifySubscribers(containerClient, key, keyFormData, context);
+                    if (emailResponse.status != 200 && emailResponse.status != 204) { return { status: emailResponse.status } }
                 }
 
                 keysToCheck.shift();
@@ -2366,3 +2430,27 @@ app.post("subscribeGroupToChildren", {
     route: 'subscribeGroupToChildren',
     handler: subscribeGroupToChildren
 })
+
+
+app.get("getCountryStats", {
+    authLevel: 'anonymous',
+    route: 'stats/country',
+    handler: getCountryStats
+})
+
+app.get("getStateStats", {
+    authLevel: 'anonymous',
+    route: 'stats/state',
+    handler: getStateStats
+})
+
+app.get("getCityStats", {
+    authLevel: 'anonymous',
+    route: 'stats/city',
+    handler: getCityStats
+})
+// app.post("subscribeGroupToChildren", {
+//     authLevel: 'anonymous',
+//     route: 'subscribeGroupToChildren',
+//     handler: subscribeGroupToChildren
+// })
