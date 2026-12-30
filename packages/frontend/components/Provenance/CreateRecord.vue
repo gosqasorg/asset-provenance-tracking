@@ -27,11 +27,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
         <div>
             <textarea id="provenance-description" v-model="description"
                 placeholder="Description" maxlength="5000" rows="3"></textarea>
-            <div v-if="recordIsGroup">
+            <div v-if="recordIsGroup && !offline">
                 <input type="text" class="form-control" name="children-key" id="children-key" v-model="childKeyText"
                     placeholder="Add Children by Key (optional, comma separated list)" />
             </div>
-            <div v-if="!isChild">
+            <div v-if="!isChild && !offline">
                 <input type="text" class="form-control" name="container-key" id="container-key" v-model="groupKey"
                     placeholder="Add to Group (key, optional)" />
             </div>
@@ -41,7 +41,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                     {{ childkey1 }}{{ index !== newChildKeys.length - 1 && childkey1.endsWith(',') ? ' ' : '' }}
                 </span>
             </div>
-            <div>
+            <div v-if="!offline">
                 <h5>Image (optional)</h5>
                 <input type="file" class="form-control" accept="*" @change="onFileChange" capture="environment"
                     multiple />
@@ -54,19 +54,19 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 </span>
             </div>
             
-            <h4 class="p-1 mt-3" v-if="recordIsGroup">
+            <h4 class="p-1 mt-3" v-if="recordIsGroup && !offline">
                 <input type="checkbox" class="form-check-input" id="send-to-all-children" v-model="sendToAllChildren"/> 
                     Send to all Children
             </h4>
 
-            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecord">
+            <h4 class="p-1 mt-0" v-if="recordIsGroup && !hasRecalledRecord && !offline">
                 <input type="checkbox" class="form-check-input" id="recall-all" v-model="recallAll"/>
                     Recall all children
             </h4>
 
             <!-- Subscribe to notifications -->
             <div v-if="onDev">
-                <h4 class="p-1 mt-0">
+                <h4 v-if="!offline" class="p-1 mt-0">
                     <input type="checkbox" class="form-check-input" v-model="notify"/> Receive email notifications for this record
                 </h4>
 
@@ -83,7 +83,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 </div>
 
                 <!-- Subscribe to tag notifications -->
-                <h4 class="p-1 my-0">
+                <h4 v-if="!offline" class="p-1 my-0">
                     <input v-model="notifyTags" type="checkbox" class="form-check-input"/> Receive email notifications for specified tags
                 </h4>
 
@@ -103,21 +103,22 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 <div class="mt-2 tags-note" v-if="notifyTags">You'll be notified if the above tag(s) are added to this record.</div>
             </div>
         </div>
-        
-        <!-- Offline Banner Bottom-->
-        <Banner v-if="displayBanner" class="banner offline-banner" style="align-items: center; display: flex">
-            <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px; color: #fe9c9e;">&#9888;
-            </div>
-            <div style="margin-left: 10px;"><strong>You're offline:</strong> You can continue to use the site as normal. To post your changes, reopen this window when you're online again. Don't clear your cookies or close your browser, or your changes will be lost.
-            </div> 
-        </Banner>
 
-        <!-- Back Online Banner -->
-        <Banner v-if="onlineBannerToggle" class="banner online-banner" style="align-items: center; display: flex">
-            <img src="../../assets/images/online-check-icon.svg" style="margin-left: -6px;">
-            <div style="margin-left: 10px;"><strong>You're online:</strong>  Your offline changes are syncing and will be published soon. 
-            <RouterLink to="/offline-edits" class="banner-link">View my offline edits</RouterLink>.
+        <!-- Offline Banner: Bottom -->
+        <Banner v-if="displayOfflineBannerBoolean" class="banner offline-banner" id="offline-banner-bottom" style="align-items: center; display: flex">
+            <div class="danger-symbol" style="justify-content: left; font-size: 27px; margin-left: -10px;color: #fe9c9e;">&#9888;
             </div>
+            <div style="margin-left: 10px;">
+                <strong>
+                    You're offline:
+                </strong>
+                You can continue to use the site as normal. To post your changes once online, visit any page on our site. Confirm their status on the 
+                <RouterLink to="/offline-edits" class="banner-link">Offline Edits</RouterLink> page. 
+                Don't clear your cookies, or your changes will be lost.
+                <div>
+                    To add to existing records while offline, visit our <RouterLink to="/history/offline" class="banner-link">Offline Updates page</RouterLink>. 
+                </div>
+            </div> 
         </Banner>
 
         <div class="d-grid mt-3" id="submit-button">
@@ -138,12 +139,12 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 
     <div class="popup" v-if="recallPopUp">
         <div class="popup-inner recall-popup">
-            <h2 class="text-iris">Recall all children</h2>
+            <h2>Recall all children</h2>
             <p>You've selected "Recall all children” for this record entry. If you proceed, this message will be recalled.</p>
 
             <div>
                 <!-- Cancels the record creation (close pop up) -->
-                <button-component @click="closePopUpR()" class="learn-more confirmBtn" id="goBackBtn" buttonText="Go back" backgroundColor="#ffffff00"
+                <button-component @click="closePopUpR()" class="learn-more confirmBtn popup-buttons" id="goBackBtn" buttonText="Go back" backgroundColor="#ffffff00"
                     borderColor="#4E3681" color="#322253" margin="0px 15px 0px 0px"></button-component>
 
                 <!-- Continues the record creation (call submit function) -->
@@ -154,12 +155,12 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
     </div>
     <div class="popup" v-if="sendToAllChildrenPopUp">
         <div class="popup-inner">
-            <h2 class="text-iris">Send to all Children</h2>
+            <h2>Send to all Children</h2>
             <p>You've selected “Send to all Children” for this record entry. If you proceed, this message will be posted to all child records.</p>
 
             <div>
                 <!-- Cancels the record creation (close pop up) -->
-                <button-component @click="closePopUpA()" class="learn-more confirmBtn" id="goBackBtn" buttonText="Go back" backgroundColor="#ffffff00"
+                <button-component @click="closePopUpA()" class="learn-more confirmBtn popup-buttons" id="goBackBtn" buttonText="Go back" backgroundColor="#ffffff00"
                     borderColor="#4E3681" color="#322253" margin="0px 15px 0px 0px"></button-component>
 
                 <!-- Continues the record creation (call submit function) -->
@@ -171,7 +172,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  </template>
 
  <script lang="ts">
- import { postProvenance, getProvenance, displayOfflineBanner, displayOnlineBanner, postNotificationEmail, notifySubscribers, subscribeGroupToChildren, stashOfflineRequest } from '~/services/azureFuncs';
+ import { postProvenance, getProvenance, postNotificationEmail, notifySubscribers, offlineModeFeatureFlag, subscribeGroupToChildren, stashOfflineRequest } from '~/services/azureFuncs';
  import { EventBus } from '~/utils/event-bus';
  import { addChildKeys, addToGroup, notifyChildren, recallChildren } from '~/utils/descendantList';
  import { validateKey } from '~/utils/commonUtils/keyFuncs.js';
@@ -180,6 +181,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  import Banner from '../Banner.vue';
  import { useRuntimeConfig } from '#app';
  import { hiddenHasParent } from '~/pages/history/[deviceKey].vue'
+ import { detectOffline } from '~/composables/detectOffline';
 
  export default {
     data() {
@@ -203,6 +205,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             onDev: config.public.baseUrl.includes('gosqasbe') || config.public.baseUrl.includes('local'),
         }
     },
+    // For reactive boolean from detectOffline function to work in this file we define it in setup
+    setup() {
+        const displayOfflineBannerBoolean = detectOffline();
+        return {
+            displayOfflineBannerBoolean,
+        }
+    },
     props: {
         recordKey: {
             type: String,
@@ -218,8 +227,20 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             type: Boolean,
             default: false,
             required: false,
+        },
+        offline: {
+            type: Boolean,
+            default: false
         }
     },
+    watch: {
+    // Watches for when user goes offline then online again, resets the toggle which shuts off all online banners when user clicks on the 'X' on banner or else online banners will reappear upon browser refresh
+    displayOfflineBannerBoolean(newVal, oldVal) {
+        if (oldVal === false && newVal === true) {
+            localStorage.setItem('onlineBannersDismissed', 'false')
+        }
+    }
+},
     computed: {
         uniqueChildrenKeys() {
             const uniqueValues = [...new Set(this.newChildKeys)];
@@ -230,21 +251,12 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             // The Boolean constructor returns false for "" and true for []
             return Boolean(this.deviceRecord?.children_key);
         },
-        // Controls the visibility of offline banner based on global variable displayOfflineBanner
-        displayBanner() {
-            if (displayOfflineBanner === true) {
-                return true;
-            } else {
-                return false;
-            }
-        },
-        // Controls the visibility of online banner based on global variable displayOnlineBanner
+       // Controls the visibility of online banner based on: if queued/fulfilled/failed stashes aren't empty, online connection, and global ref variable onlineBannersDismissed is false
         onlineBannerToggle() {
-            if (displayOnlineBanner === true) {
+            if ((localStorage.getItem('gdt-stash-failed') !== null || localStorage.getItem('gdt-stash-queued') !== null || localStorage.getItem('gdt-stash-fulfilled') !== null) && !this.displayOfflineBannerBoolean && localStorage.getItem('onlineBannersDismissed') === 'false' && offlineModeFeatureFlag) {
                 return true;
-            } else {
-                return false;
-            }
+            } 
+            return false;
         },
         // Checks whether record is a child, disables 'Add to Group' field if is a child
         isChild() {
@@ -398,7 +410,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                     try {
                         console.log("Adding to group...", this.groupKey);
                         await addToGroup(this.recordKey, this.groupKey, records, this.pictures || []);
-                        await subscribeGroupToChildren(this.groupKey, this.recordKey, this.tags);
+                        // await subscribeGroupToChildren(this.groupKey, this.recordKey, this.tags);
                     } catch (error) {
                         console.error('Error adding to group:', error);
                         this.$snackbar.add({
@@ -431,9 +443,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                     if (this.newChildKeys.length > 0) {
                         await addChildKeys(this.recordKey, records, this.newChildKeys, []);
 
-                        for (const childKey of this.newChildKeys) {
-                            await subscribeGroupToChildren(this.recordKey, childKey, []);
-                        }
+                        // for (const childKey of this.newChildKeys) {
+                        //     await subscribeGroupToChildren(this.recordKey, childKey, []);
+                        // }
                     } else {
                         this.$snackbar.add({
                             type: 'warning',
