@@ -18,11 +18,27 @@ const BASE_URL = process.env['frontend_url']; // for unsubscribe page
     Status:
     * Subscribe: working
     * NotifySubscribers: working
+    * Tests: integration test for postVerifyCode --> These tests were already done, and are in unitTests/httpTrigger.endpoints.spec.ts
 
-    Next:
+    Vincent is doing:
+    * Test for subscribeToNotifications --> In Progress in microtest
+    - Integration
+      > in progress: blob upload succeeds - 200
+      > in progress: already signed up with same settings 304
+    - Unit: test/UnitTests/emailNotificationUtils.test.ts
+      - setupBlobClient throws error: returns 400 or 500
+      - blob upload fails - 500
+      + done: invalid email 400
+      + done: invalid key: non-base58 chars
+      + done: invalid key length
+      + done: no corresponding record 404
+      
+    Todo:
     * Remove
     * Unsubscribe
-    * Tests: integration test for postVerifyCode
+    * NotifySubscribers looks like it needs work. 
+    * Test for notifySubscribers
+    * Test for unsubscribeFromNotifications
 
     Todo:
     * Create ticket: Move calculateDeviceID into its own file, generalUtils.ts, import it here, change the signatures, and also import it in httpTrigger and all others that use it (if any)
