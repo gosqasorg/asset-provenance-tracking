@@ -561,7 +561,7 @@ describe("Test confirmRequestFulfilled", async () => {
     // Clear old stash values
     resetStashValues();
 
-    let [recordKey, recordData] = await createRequest(
+    let [recordKey, recordData] = await createRecordDeviceInitializer(
       'Unverified Record',
       'Test for confirmRequestFulfilled'
     );
@@ -579,7 +579,7 @@ describe("Test confirmRequestFulfilled", async () => {
   it("Test confirmRequestFulfilled failing to verify a new record", async () => {
     resetStashValues();
 
-    let [recordKey, recordData] = await createRequest(
+    let [recordKey, recordData] = await createRecordDeviceInitializer(
       'Unverified Record',
       'Test for confirmRequestFulfilled'
     );
@@ -625,7 +625,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
     mockFetch.mockResolvedValue(undefined);
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'POST Offline',
       'Check for record loss on POST failure offline'
     );
@@ -660,7 +660,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
       .mockResolvedValue(undefined)  // GET should fail
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'GET Offline',
       'Check for record loss on GET failure offline'
     );
@@ -704,7 +704,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
       .mockResolvedValue(undefined)  // GET should fail
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'GET Offline',
       'Check for record loss on GET failure offline'
     );
@@ -743,7 +743,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
       .mockResolvedValue(undefined)  // GET should fail
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'GET Offline',
       'Check for record loss on GET failure offline'
     );
@@ -784,7 +784,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
       .mockResolvedValue({ok: false, status: 404})  // GET should fail
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'GET Online',
       'Check for record loss on GET failure online'
     );
