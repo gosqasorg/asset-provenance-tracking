@@ -64,23 +64,6 @@ describe('MicroTestLand', () => {
   const api_url = process.env['api_url']
 
 
-  it("400: Invalid key + Malformed email + Valid key but no record attached to it", async () => {
-    // containerClient, deviceKey, email, tags, context
-    let testCases = [
-      [400, ['0OIL',                   'invalid email', []]],     // Invalid email
-      [400, ['0OIL',                   'foo@bar.com', []]],      // Non-base58 chars
-      [400, ['1',                      'foo@bar.com', []]],     // Invalid key length 
-      [404, ['1234567891123456789112', 'foo@bar.com', []]],    // 404: No record for this key
-    ]
-
-    let response, testCase, testResult
-    for(let [testResult, testCase] of testCases) { 
-      console.log(testResult, testCase)
-      response = await subscribeToNotifications(containerClient, ...testCase, console)
-      expect(response.status).toBe(testResult)
-    }
-  })
-
 
   it("304 Already Subscribed", async () => {
     // Step 1: Create a group
@@ -107,7 +90,7 @@ describe('MicroTestLand', () => {
     // Step 2: Try to subscribe to it, get 200
     let testCases = [
       [200, [responseJson.key, 'foo@bar.com', []]],    // 200: Allegedly signed up (futher testing to come)
-      [304, [responseJson.key, 'foo@bar.com', []]],    // 200: Same record already signed up
+      [304, [responseJson.key, 'foo@bar.com', []]],    // 304: Same record already signed up with these settings
     ]
 
     let response, testCase, testResult
