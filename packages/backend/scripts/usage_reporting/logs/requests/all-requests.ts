@@ -1,8 +1,10 @@
+#!/usr/bin/env node
+
 import "dotenv/config";
 import { writeFileSync, appendFileSync } from "fs";
 
 // added file output for when file is run, instead of just console logging
-const outputFile = "log_traces.txt";
+const outputFile = "log_requests.txt";
 writeFileSync(outputFile, "");
 
 function log(line: string): void {
@@ -48,16 +50,39 @@ async function runQuery(label: string, query: string): Promise<void> {
 }
 
 await runQuery(
-    "Recent Traces",
-    "AppTraces | where TimeGenerated > ago(7d) | order by TimeGenerated desc | limit 20"
+    "Recent Requests",
+    "AppRequests | where TimeGenerated > ago(99999d) | distinct ClientCountryOrRegion"//| where TimeGenerated > ago(14d) | order by TimeGenerated desc | limit 20"
+);
+/*
+await runQuery(
+    "Requests by IP",
+    "AppRequests | where TimeGenerated > ago(14d) | summarize request_count = count() by ClientIP | order by request_count desc"
 );
 
 await runQuery(
-    "Traces by Severity",
-    "AppTraces | where TimeGenerated > ago(7d) | summarize count() by SeverityLevel | order by count_ desc"
+    "Requests by Country",
+    "AppRequests | where TimeGenerated > ago(30d) | summarize request_count = count() by ClientCountryOrRegion | order by request_count desc"
 );
 
 await runQuery(
-    "Traces by Function",
-    "AppTraces | where TimeGenerated > ago(7d) | summarize count() by OperationName | order by count_ desc"
+    "Requests by Endpoint",
+    "AppRequests | where TimeGenerated > ago(7d) | summarize request_count = count() by Name | order by request_count desc"
 );
+
+await runQuery(
+    "Hourly Traffic Volume",
+    "AppRequests | where TimeGenerated > ago(7d) | summarize request_count = count() by bin(TimeGenerated, 1h) | order by TimeGenerated asc"
+);
+
+await runQuery(
+    "Requests by City",
+    "AppRequests | where TimeGenerated > ago(30d) | summarize request_count = count() by ClientCity, ClientStateOrProvince, ClientCountryOrRegion | order by request_count desc"
+);
+
+await runQuery(
+    "Requests by Region within Country",
+    "AppRequests | where TimeGenerated > ago(30d) | summarize request_count = count() by ClientCountryOrRegion, ClientStateOrProvince | order by ClientCountryOrRegion asc, request_count desc"
+);
+*/
+
+

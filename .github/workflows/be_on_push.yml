@@ -53,8 +53,8 @@ jobs:
 
     - name: Run Backend Unit Tests
       env: 
-        KEY1: ${{ secrets.KEY1 }}
-        ENDPOINT: ${{ secrets.ENDPOINT }}
+        CONTENT_MODERATION_KEY_1: ${{ secrets.CONTENT_MODERATION_KEY_1 }}
+        CONTENT_MODERATION_ENDPOINT: ${{ secrets.CONTENT_MODERATION_ENDPOINT }}
       working-directory: packages/backend
       run: npm run unittest
 
@@ -95,8 +95,8 @@ jobs:
     - name: Run Backend Integration Tests
       env: 
         api_url: ${{ secrets.API_URL }}
-        KEY1: ${{ secrets.KEY1 }}
-        ENDPOINT: ${{ secrets.ENDPOINT }}
+        CONTENT_MODERATION_KEY_1: ${{ secrets.CONTENT_MODERATION_KEY_1 }}
+        CONTENT_MODERATION_ENDPOINT: ${{ secrets.CONTENT_MODERATION_ENDPOINT }}
 
       working-directory: packages/backend
       run: npm run integration
