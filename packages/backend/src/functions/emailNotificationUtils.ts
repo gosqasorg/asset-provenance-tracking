@@ -21,10 +21,13 @@ const BASE_URL = process.env['frontend_url']; // for unsubscribe page
     * Tests: integration test for postVerifyCode --> These tests were already done, and are in unitTests/httpTrigger.endpoints.spec.ts
 
     Vincent is doing:
+    * Left off: working on integration tests for subscribe in microtest
+      - It may be that createGroup is failing. 
+      - Consider filing edge case and proceed with a regular record. 
     * Test for subscribeToNotifications --> In Progress in microtest
-    - Integration
-      > in progress: blob upload succeeds - 200
-      > in progress: already signed up with same settings 304
+    - Integration: test/IntegrationTests/Live/emailIntegrationTests.test.ts
+      + done: blob upload succeeds - 200
+      + done: already signed up with same settings 304
     - Unit: test/UnitTests/emailNotificationUtils.test.ts
       - setupBlobClient throws error: returns 400 or 500
       - blob upload fails - 500
