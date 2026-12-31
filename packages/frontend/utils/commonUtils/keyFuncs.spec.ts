@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { describe, it, expect } from 'vitest';
-import { validateKey } from './commonUtils/keyFuncs';
+import { validateKey, makeEncodedDeviceKey } from './commonUtils/keyFuncs';
 
 describe('validateDeviceKey', () => {
     it('should return true when given a valid device key', async () => {
