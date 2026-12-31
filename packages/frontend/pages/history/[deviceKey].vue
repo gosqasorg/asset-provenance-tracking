@@ -113,14 +113,14 @@ if (offlineModeFeatureFlag){
 				</h1>
 				</div>
 
-				<div class="rec" v-if="deviceRecord?.children_key && hasParent">Group & Child Record Key: {{ _recordKey }}</div>
-				<div class="rec" v-else-if="deviceRecord?.children_key">Group Record Key: {{ _recordKey }}</div>
-				<div class="rec" v-else-if="deviceRecord.isPublicKey">Public Key: {{ _recordKey }}</div>
-				<div class="rec" v-else-if="hasParent">Child Record Key: {{ _recordKey }}</div>
-				<div class="rec" v-else>Record Key: {{ _recordKey }}</div>
+				<div class="asset-history-key rec" v-if="deviceRecord?.children_key && hasParent">Group & Child Record Key: {{ _recordKey }}</div>
+				<div class="asset-history-key rec" v-else-if="deviceRecord?.children_key">Group Record Key: {{ _recordKey }}</div>
+				<div class="asset-history-key rec" v-else-if="deviceRecord.isPublicKey">Public Key: {{ _recordKey }}</div>
+				<div class="asset-history-key rec" v-else-if="hasParent">Child Record Key: {{ _recordKey }}</div>
+				<div class="asset-history-key rec" v-else>Record Key: {{ _recordKey }}</div>
 
 				<div class="mb-3 rec">
-				<span v-html="clickableLink(deviceRecord?.description)" style="white-space: pre-wrap;"></span>
+				<span id="asset-history-description" v-html="clickableLink(deviceRecord?.description)" style="white-space: pre-wrap;"></span>
 				</div>
 
 				<section ref="section" id="priority-notices">

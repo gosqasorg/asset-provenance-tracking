@@ -30,7 +30,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 style="font-size: small; font-family: 'Poppins', sans-serif; font-weight: 500; font-size: 12px; line-height: 30px;">
                 {{ new Date(report.timestamp) }}
             </div>
-            <div class="text"
+            <div class="asset-history-entry text"
                 style="font-family: 'Poppins', sans-serif; font-weight: 400; font-size: 20px; line-height: 30px;">
                 <span v-html="clickableLink(report.record?.description)"></span>
             </div>
