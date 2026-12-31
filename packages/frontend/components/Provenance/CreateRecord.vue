@@ -175,7 +175,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  import { postProvenance, getProvenance, postNotificationEmail, notifySubscribers, offlineModeFeatureFlag, subscribeGroupToChildren, stashOfflineRequest } from '~/services/azureFuncs';
  import { EventBus } from '~/utils/event-bus';
  import { addChildKeys, addToGroup, notifyChildren, recallChildren } from '~/utils/descendantList';
- import { validateKey } from '~/utils/keyFuncs';
+ import { validateKey } from '~/utils/commonUtils/keyFuncs.js';
  import { validateFileSize } from '~/utils/fileSizeValidation';
  import { parseNotificationEmails } from '~/utils/notificationEmails';
  import Banner from '../Banner.vue';

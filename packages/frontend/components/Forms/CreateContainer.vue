@@ -131,8 +131,17 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
  </template>
 
 <script lang="ts">
-import { postProvenance, postEmail, postNotificationEmail, offlineModeFeatureFlag, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
-import { makeEncodedDeviceKey } from '~/utils/keyFuncs';
+import { 
+    displayOfflineBanner,
+    displayOnlineBanner,
+    offlineModeFeatureFlag, 
+    postEmail,  
+    postNotificationEmail,
+    postProvenance,  
+    removeOfflineRequest, 
+    stashOfflineRequest, 
+} from '~/services/azureFuncs';
+import { makeEncodedDeviceKey } from '~/utils/commonUtils/keyFuncs.js';
 import { validateFileSize } from '~/utils/fileSizeValidation';
 import { isNavigationFailure } from 'vue-router';
 import Banner from '../Banner.vue';
@@ -317,9 +326,6 @@ export default {
                     }
 
                     try {
-                        this.childrenKey.push(childKey);
-                        this.childrenName.push(childName);
-
                         await postProvenance(childKey, {
                             blobType: 'deviceInitializer',
                             deviceName: childName,
@@ -329,6 +335,9 @@ export default {
                             hasParent: true,
                             isPublicKey: false
                         }, [])
+
+                        this.childrenKey.push(childKey);
+                        this.childrenName.push(childName);                        
                         
                         this.$snackbar.add({
                             type: 'success',

@@ -5,26 +5,7 @@ import { getAttachment, getProvenanceOffline, confirmRequestFulfilled, stashOffl
 import OfflineEdits from '~/pages/offline-edits.vue';
 import Index from '~/pages/index.vue';
 import CreateDevice from '~/components/Forms/CreateDevice.vue';
-
-async function createRequest (
-  name: string,
-  description: string
-): Promise<[string, FormData]> {
-  const key = await makeEncodedDeviceKey();
-  const record = {
-    blobType: 'deviceInitializer',
-    deviceName: name,
-    description: description,
-    tags: [],
-    children_key: '',
-    hasParent: false,
-    isPublicKey: false
-  };
-
-  const formData = new FormData();
-  formData.append('provenanceRecord', JSON.stringify(record));
-  return [key, formData];
-}
+import { createRecordDeviceInitializer } from '~/components/Forms/createDeviceUtils.ts'
 
 async function createGroupRequest (
   name: string,
@@ -131,7 +112,7 @@ describe("getAttachment decoding", () => {
 describe("Stash and Remove Offline Requests", () => {
   it("Stash and Remove from Queue Stash", async () => {
     resetStashValues();
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'Queued Record',
       'Test for queue stash'
     );
@@ -166,11 +147,11 @@ describe("Stash and Remove Offline Requests", () => {
 
   it("Stash and Remove 2 Requests from Failed Stash", async () => {
     resetStashValues();
-    let [failedKey, failedData] = await createRequest(
+    let [failedKey, failedData] = await createRecordDeviceInitializer(
       'Failed Record',
       'Test for failed stash'
     );
-    let [failedKey2, failedData2] = await createRequest(
+    let [failedKey2, failedData2] = await createRecordDeviceInitializer(
       'Failed Record 2',
       'Second test for failed stash'
     );
@@ -210,7 +191,7 @@ describe("Stash and Remove Offline Requests", () => {
 
   it("Stash and Remove from Fulfilled Stash", async () => {
     resetStashValues();
-    let [fulfilledKey, fulfilledData] = await createRequest(
+    let [fulfilledKey, fulfilledData] = await createRecordDeviceInitializer(
       'Fulfilled Record',
       'Test for fulfilled stash'
     );
@@ -254,8 +235,8 @@ describe("Get/Remove First Queued Request", async() => {
     expect(firstQueueItem).toBeUndefined();
 
     // Attempt to get the only request in the queue
-    let [queuedKey, queuedData] = await createRequest('Queued Record', 'Test record for getFirstStashItem');
-    let [queuedKey2, queuedData2] = await createRequest('Queued Record 2', 'Second test record for getFirstStashItem');
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer('Queued Record', 'Test record for getFirstQueueItem');
+    let [queuedKey2, queuedData2] = await createRecordDeviceInitializer('Queued Record 2', 'Second test record for getFirstQueueItem');
     let provenanceRecord = JSON.parse(queuedData.get('provenanceRecord') as string);
     let provenanceRecord2 = JSON.parse(queuedData2.get('provenanceRecord') as string);
 
@@ -280,7 +261,7 @@ describe("postProvenance, getProvenance, and getProvenanceOffline", () => {
   it("Test postProvenance Offline Stashing", async () => {
     // Create a provenance to stash
     resetStashValues();
-    let [key, data] = await createRequest(
+    let [key, data] = await createRecordDeviceInitializer(
       'postProvenance Offline Stashing Test',
       'Test to confirm postProv stashes records while offline'
     );
@@ -308,7 +289,7 @@ describe("postProvenance, getProvenance, and getProvenanceOffline", () => {
   it("Test getProvenance Offline Mode", async () => {
     // Create a provenance to stash
     resetStashValues();
-    let [key, data] = await createRequest(
+    let [key, data] = await createRecordDeviceInitializer(
       'getProvenance Offline Mode Test',
       'Test for the getProvenance\'s offline mode'
     );
@@ -342,7 +323,7 @@ describe("postProvenance, getProvenance, and getProvenanceOffline", () => {
   it("Test getProvenanceOffline", async () => {
     // Create a provenance to stash
     resetStashValues();
-    let [key, data] = await createRequest(
+    let [key, data] = await createRecordDeviceInitializer(
       'getProvenanceOffline Test',
       'Test for the getProvenanceOffline function'
     );
@@ -397,11 +378,11 @@ describe("Create Records/Groups Offline", async () => {
 
     // Create two records
     const offlineRequests = [];
-    let [recordKey, recordData] = await createRequest(
+    let [recordKey, recordData] = await createRecordDeviceInitializer(
       'Offline Records Test',
       '1: Test to see if we can create multiple records while offline'
     );
-    let [recordKey2, recordData2] = await createRequest(
+    let [recordKey2, recordData2] = await createRecordDeviceInitializer(
       'Offline Records Test 2',
       '2: Test to see if we can create multiple records while offline'
     );
@@ -486,11 +467,11 @@ describe("Create Records/Groups Offline", async () => {
 
     // Create two records
     const offlineRequests = [];
-    let [recordKey, recordData] = await createRequest(
+    let [recordKey, recordData] = await createRecordDeviceInitializer(
       'Offline Failed Records Test',
       '1: Test to see if records that fail from the queue are moved to the failed stash'
     );
-    let [recordKey2, recordData2] = await createRequest(
+    let [recordKey2, recordData2] = await createRecordDeviceInitializer(
       'Offline Failed Records Test 2',
       '2: Test to see if records that fail from the queue are moved to the failed stash'
     );
@@ -580,7 +561,7 @@ describe("Test confirmRequestFulfilled", async () => {
     // Clear old stash values
     resetStashValues();
 
-    let [recordKey, recordData] = await createRequest(
+    let [recordKey, recordData] = await createRecordDeviceInitializer(
       'Unverified Record',
       'Test for confirmRequestFulfilled'
     );
@@ -598,7 +579,7 @@ describe("Test confirmRequestFulfilled", async () => {
   it("Test confirmRequestFulfilled failing to verify a new record", async () => {
     resetStashValues();
 
-    let [recordKey, recordData] = await createRequest(
+    let [recordKey, recordData] = await createRecordDeviceInitializer(
       'Unverified Record',
       'Test for confirmRequestFulfilled'
     );
@@ -644,7 +625,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
     mockFetch.mockResolvedValue(undefined);
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'POST Offline',
       'Check for record loss on POST failure offline'
     );
@@ -679,7 +660,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
       .mockResolvedValue(undefined)  // GET should fail
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'GET Offline',
       'Check for record loss on GET failure offline'
     );
@@ -723,7 +704,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
       .mockResolvedValue(undefined)  // GET should fail
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'GET Offline',
       'Check for record loss on GET failure offline'
     );
@@ -762,7 +743,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
       .mockResolvedValue(undefined)  // GET should fail
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'GET Offline',
       'Check for record loss on GET failure offline'
     );
@@ -803,7 +784,7 @@ describe("Offline Worker Spotty Connection Tests", async() => {
       .mockResolvedValue({ok: false, status: 404})  // GET should fail
 
     // Put a record into the queue
-    let [queuedKey, queuedData] = await createRequest(
+    let [queuedKey, queuedData] = await createRecordDeviceInitializer(
       'GET Online',
       'Check for record loss on GET failure online'
     );

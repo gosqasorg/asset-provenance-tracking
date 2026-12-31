@@ -119,13 +119,26 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
 
 
 <script lang="ts">
-import { offlineModeFeatureFlag, postProvenance, postEmail, postNotificationEmail, stashOfflineRequest, removeOfflineRequest } from '~/services/azureFuncs';
-import { makeEncodedDeviceKey, validateKey } from '~/utils/keyFuncs';
+import { 
+    displayOnlineBanner, 
+    displayOfflineBanner, 
+    offlineModeFeatureFlag, 
+    postEmail, 
+    postNotificationEmail, 
+    postProvenance, 
+    stashOfflineRequest, 
+    removeOfflineRequest 
+} from '~/services/azureFuncs';
+import { makeEncodedDeviceKey, validateKey } from '~/utils/commonUtils/keyFuncs';
+
+
+
 import { validateFileSize } from '~/utils/fileSizeValidation';
 import Banner from '../Banner.vue';
 import ButtonComponent from '../ButtonComponent.vue';
 import { isNavigationFailure } from 'vue-router';
 import { useRuntimeConfig } from '#app';
+import { createRecordDeviceInitializer } from '~/components/Forms/createDeviceUtils.js'
 import { detectOffline } from '~/composables/detectOffline';
 
 //TODO: add const for max limit of notification subscriptions
@@ -250,20 +263,27 @@ export default {
 
             try {
                 // Create a new deviceKey if we didn't get one from a stashed record
+                // Can be imported
+
+                let [key, formData, record] = await createRecordDeviceInitializer(
+                    this.name, 
+                    this.description, 
+                    this.tags, 
+                    this.children_key, 
+                    this.hasParent, 
+                    this.isPublicKey
+                );
+
                 if (!validateKey(this.deviceKey)) {
-                    this.deviceKey = await makeEncodedDeviceKey();
+                    this.deviceKey = key
                 }
-                const record = {
-                    blobType: 'deviceInitializer',
-                    deviceName: this.name,
-                    description: this.description,
-                    tags: this.tags,
-                    children_key: '',
-                    hasParent: this.hasParent,
-                    isPublicKey: this.isPublicKey,
-                }
+
+                // createRecordDeviceInitializer could be a useful function. Especially given it's how the frontend does things. 
+
+                // Already imported
                 const response = await postProvenance(this.deviceKey, record, this.pictures || []);
 
+                // Possibly related to the now-removed email signup checkboxes?
                 if (response && this.isChecked && this.textInput) {
                     await postEmail(this.textInput);
                 }

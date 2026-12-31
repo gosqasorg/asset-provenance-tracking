@@ -32,13 +32,12 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
                 :right-label="'New Group'"
             />
 
-            <!-- <div>Create a Single Asset:</div> -->
+            <!-- Create Record -->
             <div id="create_record" v-if="toggled"><FormsCreateDevice :offline="offline"/></div>
-            <!-- <CreateDevice/> -->
-            <!-- <div>Or, if you want to create a group of keys:</div> -->
-            <!-- <div></div> -->
 
+            <!-- Create Group -->
             <div id="create_group" v-if="!toggled"><FormsCreateContainer :offline="offline"/></div>
+
 
             <div class="col" style="text-align: left;">
 
