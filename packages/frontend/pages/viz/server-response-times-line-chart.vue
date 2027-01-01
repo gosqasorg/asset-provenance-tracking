@@ -155,6 +155,7 @@ export default defineComponent({
                 }
             }).sort((a, b) => a.x - b.x)
         },
+        // TODO: add comments for math equations
         graphServerResponseTimes(): void {
             const canvas = this.$refs.chartCanvas as HTMLCanvasElement | undefined
             if (!canvas) return

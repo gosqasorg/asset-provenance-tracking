@@ -556,6 +556,12 @@ async function setServerResponseStats(context: InvocationContext): Promise<void>
     }
 }
 
+// Shape of the line chart data:
+//   points: Array of points, each with: 
+//     x: start of the 10 minutes, in ms
+//     y: average response time, in ms
+//     requestCount: number of requests (used in bubble chart)
+//   updatedAt: when the data was last updated
 interface ServerResponseTime {
     points: Array<{
         x: number;
@@ -565,25 +571,36 @@ interface ServerResponseTime {
     updatedAt: string | null;
 }
 
+// The variable that holds the cached server response time data. It's set by setServerResponseTimeSeries, and returned by getServerResponseTime. 
 const serverResponseTimeStore: ServerResponseTime = {
     points: [],
     updatedAt: null,
 };
 
-// Cache average response times and request counts by time interval.
+// Gets the data from Azure and saves it in serverResponseTimeStore.
 async function setServerResponseTimeSeries(context: InvocationContext): Promise<void> {
     try {
-        const rows = await runQuery(`
+        const token = await getToken(); 
+        // Query:
+        //   1. Start with all requests made to the server
+        //   2. Keep only the past year
+        //   3. Group them by 10 minutes, and get each group's average duration and request count
+        //   4. Return: time, average duration, request count
+        const rows = await runQuery("setServerResponseTimeSeries", `
             AppRequests
             | where TimeGenerated > ago(365d)
             | summarize avgRequestDuration=avg(DurationMs), requestCount=count() by bin(TimeGenerated, 10m)
             | project TimeGenerated, avgRequestDuration, requestCount
-        `, context) as [string, number, number?][];
+        `, token, context) as [string, number, number?][];
 
         if (!rows) {
             throw new Error('Server response time query returned no result');
         }
 
+        // Prepare the query results for the chart:
+        //   1. Make one point per row: { x: time in ms, y: average response time in ms, requestCount: number of requests }
+        //   2. Remove points with an invalid time, response time, or count
+        //   3. Sort from oldest to newest
         const points = rows
             .map(([timeGenerated, avgRequestDuration, requestCount]) => ({
                 x: Date.parse(timeGenerated),
@@ -609,6 +626,7 @@ async function setServerResponseTimeSeries(context: InvocationContext): Promise<
 //     handler: (_myTimer, context) => setServerResponseStats(context)
 // });
 
+// Refreshes the line chart data every hour
 app.timer('setServerResponseTimeSeries', {
     schedule: '0 0 * * * *',
     runOnStartup: true,
@@ -626,6 +644,7 @@ app.get("getServerResponse", {
 })
 
 
+// Sends the line chart data to the frontend
 async function getServerResponseTime(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     if (!serverResponseTimeStore.updatedAt) {
         return {
@@ -637,6 +656,7 @@ async function getServerResponseTime(request: HttpRequest, context: InvocationCo
     return { status: 200, jsonBody: serverResponseTimeStore };
 }
 
+// The endpoint that the frontend calls to get the line chart data
 app.get('getServerResponseTime', {
     authLevel: 'anonymous',
     route: 'stats/serverResponseTime',
