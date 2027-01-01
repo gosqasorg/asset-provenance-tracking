@@ -394,6 +394,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>. -->
             } catch (e) {
                 let errorMessage = 'No provenance record found';
                 let snackbarType: "error" | "warning" | "info" | "success" | null | undefined = "error";
+
+                // If we're offline and the record isn't stashed inform the user that they should use the offline updates page instead
+                if (e && e.toString().includes("check your internet connection") && offlineModeFeatureFlag) {
+                    errorMessage = "You're Offline: Go to the Offline Updates page to add to existing records";
+                }
                 
                 this.$snackbar.add({
                     type: snackbarType,
