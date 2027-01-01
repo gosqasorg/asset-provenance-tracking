@@ -510,8 +510,155 @@ app.timer('refreshUsageStats', {
     },
 }); 
 
+app.timer('setServerResponseStats', {
+    schedule: '0 0 * * * *',
+    runOnStartup: true,
+    handler: async (myTimer, context) => { 
+        await new Promise(r => setTimeout(r, 600000));  // Lag so as not to collide with others on startup
+        await setServerResponseStats(context) 
+    }
+});
+
+// Timer trigger and endpoint to get and return server response statistics
+let serverResponseTimes = {
+    oneDay: [],
+    oneWeek: [],
+    oneMonth: [],
+    threeMonths: [],
+    sixMonths: [],
+    oneYear: []
+}
+
+async function setServerResponseStats(context: InvocationContext): Promise<void> {
+    try {
+        const timesToCheck = ['ago(1d)', 'ago(7d)', 'ago(30d)', 'ago(90d)', 'ago(180d)','ago(365d)']
+        const indexes = ['oneDay', 'oneWeek', 'oneMonth', 'threeMonths', 'sixMonths', 'oneYear'];
+
+        for (let v in timesToCheck) {
+            const rows = await runQuery(`
+                AppRequests
+                | where TimeGenerated > ${timesToCheck[v]}
+                | summarize requestCount=sum(ItemCount), avgDuration=avg(DurationMs) by PerformanceBucket
+                | order by avgDuration asc
+                | project-away avgDuration
+            `, context)
+
+            // Filter the data to the correct format to graph
+            let filteredCounts = [];
+            for (let rowIndex in rows) {
+                filteredCounts[rowIndex] = { time: rows[rowIndex][0], count: rows[rowIndex][1]};
+            }
+
+            serverResponseTimes[indexes[v]] = filteredCounts;
+        }
+    } catch (error) {
+        context.error("setServerResponseStats error:", error);
+    }
+}
+
+// Shape of the line chart data:
+//   points: Array of points, each with: 
+//     x: start of the 10 minutes, in ms
+//     y: average response time, in ms
+//     requestCount: number of requests (used in bubble chart)
+//   updatedAt: when the data was last updated
+interface ServerResponseTime {
+    points: Array<{
+        x: number;
+        y: number;
+        requestCount?: number;
+    }>;
+    updatedAt: string | null;
+}
+
+// The variable that holds the cached server response time data. It's set by setServerResponseTimeSeries, and returned by getServerResponseTime. 
+const serverResponseTimeStore: ServerResponseTime = {
+    points: [],
+    updatedAt: null,
+};
+
+// Gets the data from Azure and saves it in serverResponseTimeStore.
+async function setServerResponseTimeSeries(context: InvocationContext): Promise<void> {
+    try {
+        const token = await getToken(); 
+        // Query:
+        //   1. Start with all requests made to the server
+        //   2. Keep only the past year
+        //   3. Group them by 10 minutes, and get each group's average duration and request count
+        //   4. Return: time, average duration, request count
+        const rows = await runQuery("setServerResponseTimeSeries", `
+            AppRequests
+            | where TimeGenerated > ago(365d)
+            | summarize avgRequestDuration=avg(DurationMs), requestCount=count() by bin(TimeGenerated, 10m)
+            | project TimeGenerated, avgRequestDuration, requestCount
+        `, token, context) as [string, number, number?][];
+
+        if (!rows) {
+            throw new Error('Server response time query returned no result');
+        }
+
+        // Prepare the query results for the chart:
+        //   1. Make one point per row: { x: time in ms, y: average response time in ms, requestCount: number of requests }
+        //   2. Remove points with an invalid time, response time, or count
+        //   3. Sort from oldest to newest
+        const points = rows
+            .map(([timeGenerated, avgRequestDuration, requestCount]) => ({
+                x: Date.parse(timeGenerated),
+                y: Number(avgRequestDuration),
+                requestCount: requestCount == null ? undefined : Number(requestCount),
+            }))
+            .filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))
+            .filter(({ requestCount }) => requestCount === undefined || (Number.isFinite(requestCount) && requestCount >= 0))
+            .sort((a, b) => a.x - b.x);
+
+        serverResponseTimeStore.points = points;
+        serverResponseTimeStore.updatedAt = new Date().toISOString();
+
+        context.log(`Updated server response time data with ${points.length} points`);
+    } catch (error) {
+        context.error("setServerResponseTimeSeries error:", error);
+    }
+}
+
+// app.timer('setServerResponseStats', {
+//     schedule: '0 0 * * * *',
+//     runOnStartup: true,
+//     handler: (_myTimer, context) => setServerResponseStats(context)
+// });
+
+// Refreshes the line chart data every hour
+app.timer('setServerResponseTimeSeries', {
+    schedule: '0 0 * * * *',
+    runOnStartup: true,
+    handler: (_myTimer, context) => setServerResponseTimeSeries(context)
+});
+
+async function getServerResponseStats(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    return { body: JSON.stringify(serverResponseTimes), status: 200 };
+}
+
 app.get("getServerResponse", {
     authLevel: 'anonymous',
     route: 'stats/serverResponse',
-    handler: (request, context) => usageStatsCache.getServerResponseStats(request, context)
+    handler: getServerResponseStats
+})
+
+
+// Sends the line chart data to the frontend
+async function getServerResponseTime(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    if (!serverResponseTimeStore.updatedAt) {
+        return {
+            status: 503,
+            jsonBody: { error: 'Server response time data is not available yet' },
+        };
+    }
+
+    return { status: 200, jsonBody: serverResponseTimeStore };
+}
+
+// The endpoint that the frontend calls to get the line chart data
+app.get('getServerResponseTime', {
+    authLevel: 'anonymous',
+    route: 'stats/serverResponseTime',
+    handler: getServerResponseTime
 })
