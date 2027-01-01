@@ -28,6 +28,32 @@ async function createGroupRequest (
   return [key, formData];
 }
 
+async function createStashRequests(numRequests: number) {
+  // Create requested number of stashed requests
+  let requests = [];
+  let mockTimestamp = 1797107555098;
+
+  for (let i = 0; i < numRequests; i++) {
+    let [key, formData] = await createRequest(
+      `Stashed Record ${i}`,
+      "Stashed record for testing"
+    );
+    let record = JSON.parse(formData.get("provenanceRecord") as string);
+
+    requests.push({
+      key: key,
+      data: record,
+      timestamp: mockTimestamp
+    });
+
+    // Update the timestamp by 1 each time so they don't all have the same timestamp
+    mockTimestamp = mockTimestamp + 1;
+  }
+
+  // Hand back the requests to be stashed
+  return requests;
+}
+
 function resetStashValues(): void {
   // reset the values in localStorage to avoid overlap between tests
   localStorage.removeItem('gdt-stash-queued');
@@ -945,3 +971,295 @@ describe("Confirm offline edits page buttons do not interrupt the worker", async
     });
   });
 }, 40000);
+
+describe("Confirm offlineQueueConsumerWorker Doesn't Affect The Site", async() => {
+  it ("Create And Read Record with Worker Running in the Background", async() => {
+    resetStashValues();
+
+    // Turn off the worker from the previous test (don't want overlap in case earlier tests fail)
+    localStorage.setItem('gdt-offline-worker-active', 'false');
+    await new Promise((r) => setTimeout(r, 6000));
+
+    // Wait for the worker to restart
+    offlineQueueConsumerWorker();
+    await vi.waitFor(() => expect(localStorage.getItem('gdt-offline-worker-active')).toBe('true'), { timeout: 20000, interval: 50 });
+
+    // Create a record to POST
+    let [key, formData] = await createRequest(
+      "Record Created with Worker Running",
+      "Creating a record with the worker running to confirm nothing gets lost"
+    );
+    let record = JSON.parse(formData.get("provenanceRecord") as string);
+
+    // Mock fetch to successfully post
+    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(record)});
+
+    // Attempt to POST and confirm it was successful
+    try {
+      const response = await postProvenance(key, record, []);
+      expect(response).toEqual(record);
+    } catch (error) {
+      console.log("offlineQueueConsumerWorker Test: postProvenance threw an error", error);
+      expect.fail("Expected postProvenance to not throw an error");
+    }
+
+    // Mock fetch to return the posted record
+    mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(
+      [{"record": record, "attachments": [], "timestamp": 1797107555098}]
+    )});
+
+    // Attempt to GET the record and confirm it was successful
+    try {
+      const response = await getProvenance(key);
+      expect(response[0]?.record).toEqual(record);
+    } catch (error) {
+      console.log("offlineQueueConsumerWorker Test: getProvenance threw an error", error);
+      expect.fail("Expected getProvenance to not throw an error");
+    }
+  }, 40000);
+
+  it ("Create and Read Record with Worker Actively Working in the Background", async() => {
+    resetStashValues();
+
+    // Create a record to POST
+    let [key, formData] = await createRequest(
+      "Record Created with Worker Running",
+      "Creating a record with the worker running to confirm nothing gets lost"
+    );
+    let record = JSON.parse(formData.get("provenanceRecord") as string);
+    let recordEntry = {
+      "blobType": "deviceRecord",
+      "description": "Record Entry Created with Worker Running",
+      "tags": [],
+      "children_key": ""
+    };
+
+    mockFetch.mockImplementation(async () => { 
+      // Mock fetch with a delay so that the queue doesn't empty instantly
+      await new Promise((r) => setTimeout(r, 1));
+      return {ok: true, status: 200, json: () => Promise.resolve(record)};
+    })
+
+    // Add multiple records to the queue and wait for the worker to create the first one
+    let currentQueueLength = 100;
+    let requestsToQueue = await createStashRequests(currentQueueLength);
+    localStorage.setItem("gdt-stash-queued", JSON.stringify(requestsToQueue));
+    
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).lessThan(currentQueueLength), { timeout: 20000, interval: 50 });
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
+
+    // Update the current length of the queue, so we can make sure it's gotten smaller later
+    currentQueueLength = JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length;
+
+    // Attempt to POST the record/entry and confirm it was successful
+    try {
+      let response = await postProvenance(key, record, []);
+      expect(response).toEqual(record);
+
+      response = await postProvenance(key, recordEntry, []);
+    } catch (error) {
+      console.log("offlineQueueConsumerWorker Test: postProvenance threw an error", error);
+      expect.fail("Expected postProvenance to not throw an error");
+    }
+
+    mockFetch.mockImplementation(async () => { 
+      // Mock fetch with a delay so that the queue doesn't empty instantly
+      await new Promise((r) => setTimeout(r, 1));
+      return {ok: true, status: 200, json: () => Promise.resolve(
+        [{"record": recordEntry, "attachments": [], "timestamp": 1797107555099},
+        {"record": record, "attachments": [], "timestamp": 1797107555098}]
+      )};
+    });
+
+    // Make sure the queue is not empty and that records are still being made in the background
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).lessThan(currentQueueLength);
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
+    currentQueueLength = JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length;
+
+    // Attempt to GET the record and confirm it was successful
+    try {
+      const response = await getProvenance(key);
+      expect(response[0]?.record).toEqual(recordEntry);
+      expect(response[1]?.record).toEqual(record);
+    } catch (error) {
+      console.log("offlineQueueConsumerWorker Test: getProvenance threw an error", error);
+      expect.fail("Expected getProvenance to not throw an error");
+    }
+
+    // Make sure the worker was still running by confirming that records were being made/are still being made
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).lessThan(currentQueueLength), { timeout: 1000, interval: 50 });
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
+  }, 30000);
+
+  it ("Create and Read Group with Worker Running in the Background", async() => {
+    resetStashValues();
+
+    // Create a group with a child to POST
+    let groupKey = "3bCbeLkdV6AocC5DyHqPiR";
+    let childKey = "P2Cz27KJwBjsWx1ogy5fcs";
+    let groupRecord = {
+      "blobType": "deviceInitializer",
+      "deviceName": "Group Created with Worker Running",
+      "description": "Creating a group with the worker running to confirm nothing gets lost",
+      "tags": [],
+      "publicKey": "",
+      "children_key": ["P2Cz27KJwBjsWx1ogy5fcs"],
+      "children_name": ["Child Record Created with Worker Running"],
+      "hasParent": false,
+      "isPublicKey": false
+    };
+    let childRecord = {
+      "blobType": "deviceInitializer",
+      "deviceName": "Child Record Created with Worker Running",
+      "description": "Creating a child record with the worker running to confirm nothing gets lost",
+      "tags": [],
+      "children_key": "",
+      "hasParent": true,
+      "isPublicKey": false
+    };
+
+    // Attempt to POST and confirm it was successful
+    try {
+      // Mock fetch to successfully post the child
+      mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(childRecord)});
+
+      let response = await postProvenance(childKey, childRecord, []);
+      expect(response).toEqual(childRecord);
+
+      // Mock fetch to successfully post the group
+      mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(groupRecord)});
+
+      response = await postProvenance(groupKey, groupRecord, []);
+      expect(response).toEqual(groupRecord);
+    } catch (error) {
+      console.log("offlineQueueConsumerWorker Test: postProvenance threw an error", error);
+      expect.fail("Expected postProvenance to not throw an error");
+    }
+
+    // Attempt to GET the group/child and confirm it was successful
+    try {
+      // Mock fetch to return the posted child
+      mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(
+        [{"record": childRecord, "attachments": [], "timestamp": 1797107555098}]
+      )});
+
+      let response = await getProvenance(childKey);
+      expect(response[0]?.record).toEqual(childRecord);
+
+      // Mock fetch to return the posted group
+      mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(
+        [{"record": groupRecord, "attachments": [], "timestamp": 1797107555099}]
+      )});
+
+      response = await getProvenance(groupKey);
+      expect(response[0]?.record).toEqual(groupRecord);
+    } catch (error) {
+      console.log("offlineQueueConsumerWorker Test: getProvenance threw an error", error);
+      expect.fail("Expected getProvenance to not throw an error");
+    }
+  });
+
+  it ("Create and Read Group with Worker Actively Working in the Background", async() => {
+    resetStashValues();
+
+    // Create a group with a child to POST
+    let groupKey = "3bCbeLkdV6AocC5DyHqPiR";
+    let childKey = "P2Cz27KJwBjsWx1ogy5fcs";
+    let groupRecord = {
+      "blobType": "deviceInitializer",
+      "deviceName": "Group Created with Worker Running",
+      "description": "Creating a group with the worker running to confirm nothing gets lost",
+      "tags": [],
+      "publicKey": "",
+      "children_key": ["P2Cz27KJwBjsWx1ogy5fcs"],
+      "children_name": ["Child Record Created with Worker Running"],
+      "hasParent": false,
+      "isPublicKey": false
+    };
+    let childRecord = {
+      "blobType": "deviceInitializer",
+      "deviceName": "Child Record Created with Worker Running",
+      "description": "Creating a child record with the worker running to confirm nothing gets lost",
+      "tags": [],
+      "children_key": "",
+      "hasParent": true,
+      "isPublicKey": false
+    };
+
+    mockFetch.mockImplementation(async () => { 
+      // Mock fetch with a delay so that the queue doesn't empty instantly
+      await new Promise((r) => setTimeout(r, 1));
+      return {ok: true, status: 200, json: () => Promise.resolve(childRecord)};
+    })
+
+    // Add multiple records to the queue and wait for the worker to create the first one
+    let currentQueueLength = 100;
+    let requestsToQueue = await createStashRequests(currentQueueLength);
+    localStorage.setItem("gdt-stash-queued", JSON.stringify(requestsToQueue));
+    
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeLessThan(currentQueueLength), { timeout: 20000, interval: 50 });
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
+
+    // Update the current length of the queue, so we can make sure it's gotten smaller later
+    currentQueueLength = JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length;
+
+    // Attempt to POST and confirm it was successful
+    try {
+      // Wait for mock fetch to successfully post the child
+      let response = await postProvenance(childKey, childRecord, []);
+      expect(response).toEqual(childRecord);
+
+      // Mock fetch to successfully post the group
+      mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(groupRecord)});
+
+      response = await postProvenance(groupKey, groupRecord, []);
+      expect(response).toEqual(groupRecord);
+    } catch (error) {
+      console.log("offlineQueueConsumerWorker Test: postProvenance threw an error", error);
+      expect.fail("Expected postProvenance to not throw an error");
+    }
+
+    mockFetch.mockImplementation(async () => { 
+      // Mock fetch with a delay so that the queue doesn't empty instantly
+      await new Promise((r) => setTimeout(r, 1));
+      return {ok: true, status: 200, json: () => Promise.resolve(groupRecord)};
+    })
+
+    // Make sure the queue is not empty and that records are still being made in the background
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).lessThan(currentQueueLength), { timeout: 1000, interval: 50 });
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
+    currentQueueLength = JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length;
+
+    // Attempt to GET the group/child and confirm it was successful
+    try {
+      // Mock fetch to return the posted child record
+      mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(
+        [{"record": childRecord, "attachments": [], "timestamp": 1797107555098}]
+      )});
+
+      let response = await getProvenance(childKey);
+      expect(response[0]?.record).toEqual(childRecord);
+
+      // Mock fetch to return the posted group record
+      mockFetch.mockResolvedValue({ok: true, status: 200, json: () => Promise.resolve(
+        [{"record": groupRecord, "attachments": [], "timestamp": 1797107555099}]
+      )});
+
+      response = await getProvenance(groupKey);
+      expect(response[0]?.record).toEqual(groupRecord);
+    } catch (error) {
+      console.log("offlineQueueConsumerWorker Test: getProvenance threw an error", error);
+      expect.fail("Expected getProvenance to not throw an error");
+    }
+
+    mockFetch.mockImplementation(async () => { 
+      // Mock fetch with a delay so that the queue doesn't empty instantly
+      await new Promise((r) => setTimeout(r, 1));
+      return {ok: true, status: 200, json: () => Promise.resolve(groupRecord)};
+    })
+
+    // Make sure the worker was still running by confirming that records were being made/are still being made
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).lessThan(currentQueueLength), { timeout: 1000, interval: 50 });
+    expect(JSON.parse(localStorage.getItem('gdt-stash-queued') as string).length).toBeGreaterThan(0);
+  }, 30000);
+});
