@@ -3,12 +3,14 @@ import bs58 from 'bs58';
 import JSON5 from 'json5';
 import * as z from "zod";
 import { webcrypto as crypto } from 'node:crypto';
+import QRCode from 'qrcode';
+import { PassThrough } from 'node:stream';
 
 // Azure
 import { ClientSecretCredential } from "@azure/identity";
 import { TableClient, AzureNamedKeyCredential } from '@azure/data-tables'
 import { isImage, imageIsNotPermitted } from './azureContentModerationAPIUtils.js'
-import { app, HttpRequest, HttpResponseInit, InvocationContext, Timer } from "@azure/functions";
+import { app, HttpRequest, HttpResponse, HttpResponseInit, InvocationContext, Timer } from "@azure/functions";
 import { RestError, BlockBlobClient, ContainerClient, StorageSharedKeyCredential } from "@azure/storage-blob";
 
 // Local
@@ -1006,11 +1008,37 @@ export async function getVersion(request: HttpRequest, context: InvocationContex
     };
 }
 
+export async function getQR(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    context.log('Entering getQR');
+    const deviceKey = request.params.deviceKey;
+    const baseUrl = process.env['frontend_url']
+    const qrUrl = `${baseUrl}`+`/history/`+`${deviceKey}`
+    const qrStream = new PassThrough()
+    try {
+        await QRCode.toFileStream(qrStream, qrUrl, {
+            width: 300,
+            margin: 2,
+            color: {
+                dark: '#000000',
+                light: '#FFFFFF',
+            },
+        });
+
+        context.log("Returning successfully from getQR")
+        return {
+            headers: { "Content-Type": "image/png"},
+            body: qrStream
+        }
+        
+    } catch (error) {
+        context.error('Returning with error from getQR: ', error)
+    }
+}
+
 async function getConnectionStatus(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     // This is a simple function that will return undefined if we're offline and 200 otherwise
     return { status: 200 };
 }
-
 
 // --- POSTS --- //
 
@@ -2318,6 +2346,12 @@ app.get('getPendingVerification', {
     authLevel: 'anonymous',
     route: 'pendingVerification',
     handler: getPendingVerification,
+})
+
+app.get('getQR', {
+    authLevel: 'anonymous',
+    route: 'getQR/{deviceKey}',
+    handler: getQR
 })
 
 app.get("upgradeProvenance", {
