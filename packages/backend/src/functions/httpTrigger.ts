@@ -4,12 +4,13 @@ import JSON5 from 'json5';
 import * as z from "zod";
 import { webcrypto as crypto } from 'node:crypto';
 import QRCode from 'qrcode';
+import { PassThrough } from 'node:stream';
 
 // Azure
 import { ClientSecretCredential } from "@azure/identity";
 import { TableClient, AzureNamedKeyCredential } from '@azure/data-tables'
 import { isImage, imageIsNotPermitted } from './azureContentModerationAPIUtils.js'
-import { app, HttpRequest, HttpResponseInit, InvocationContext, Timer } from "@azure/functions";
+import { app, HttpRequest, HttpResponse, HttpResponseInit, InvocationContext, Timer } from "@azure/functions";
 import { RestError, BlockBlobClient, ContainerClient, StorageSharedKeyCredential } from "@azure/storage-blob";
 
 // Local
@@ -1011,10 +1012,10 @@ export async function getQR(request: HttpRequest, context: InvocationContext): P
     context.log('Entering getQR');
     const deviceKey = request.params.deviceKey;
     const baseUrl = process.env['frontend_url']
-    const qrUrl = `${baseUrl}/`+`${deviceKey}`
-
+    const qrUrl = `${baseUrl}`+`/history/`+`${deviceKey}`
+    const qrStream = new PassThrough()
     try {
-        const QRData = await QRCode.toDataURL(qrUrl, {
+        await QRCode.toFileStream(qrStream, qrUrl, {
             width: 300,
             margin: 2,
             color: {
@@ -1025,9 +1026,10 @@ export async function getQR(request: HttpRequest, context: InvocationContext): P
 
         context.log("Returning successfully from getQR")
         return {
-            body: QRData,
-            headers: { "Content-Type": "image/png"}
+            headers: { "Content-Type": "image/png"},
+            body: qrStream
         }
+        
     } catch (error) {
         context.error('Returning with error from getQR: ', error)
     }
